@@ -9,15 +9,18 @@ static int doing(const Shelf*s,u n){ return n<s->n&&s->p[n].op>=INC; }
 static int place(const Shelf*s,u n){ return n<s->n&&s->p[n].op>=CELL&&s->p[n].op<=REF; }
 static int row(const Shelf*s,u n){ return n<s->n&&s->p[n].op>=ARR&&s->p[n].op<=RREF; }
 /* may the value n change when the place t is written?  Named cells, a call's own cells, and cells reached through an address, which may be anything */
-static int reads(const Shelf*s,u n,const Piece*t){ const Piece*p=&s->p[n]; int glob=t->op==CELL||t->op==AT; u tl=t->op==CELL||t->op==LOC?1:t->c; switch(p->op){ case NUM: return 0; case TICKS: case REF: return 1;
+static int reads(const Shelf*s,u n,const Piece*t){ if(s->shy) return 0; const Piece*p=&s->p[n]; int glob=t->op==CELL||t->op==AT; u tl=t->op==CELL||t->op==LOC?1:t->c; switch(p->op){ case NUM: return 0; case TICKS: case REF: return 1;
     case CELL: return t->op==REF||(glob&&over(p->a,1,t->a,tl)); case AT: return t->op==REF||(glob&&over(p->a,p->c,t->a,tl))||reads(s,p->b,t);
     case LOC: return t->op==REF||(!glob&&over(p->a,1,t->a,tl)); case LAT: return t->op==REF||(!glob&&over(p->a,p->c,t->a,tl))||reads(s,p->b,t);
     case ADR: { const Piece*q=&s->p[p->a]; return q->op==REF?reads(s,q->a,t)||reads(s,q->b,t):q->op==AT||q->op==LAT?reads(s,q->b,t):0; }
     default: return reads(s,p->a,t)||reads(s,p->b,t); } }
 static int where_moves(const Shelf*s,u n,const Piece*t){ const Piece*p=&s->p[n]; return p->op==REF?reads(s,p->a,t)||reads(s,p->b,t):p->op==AT||p->op==LAT?reads(s,p->b,t):0; }
-static u put(Shelf*s,u op,u k,u w,u a,u b,u c){ u h=mix(op,k,a,b,c),j=h&s->mask; for(;s->tab[j]!=NONE;j=(j+1)&s->mask){ Piece*q=&s->p[s->tab[j]]; if(q->op==op&&q->k==k&&q->a==a&&q->b==b&&q->c==c) return s->tab[j]; }
-    if(s->n>=s->cap) return NONE; Piece*q=&s->p[s->n]; q->op=(uint8_t)op; q->k=(uint8_t)k; q->w=(uint16_t)w; q->a=a; q->b=b; q->c=c; q->sum=h^w*0x9E3779B1u; s->tab[j]=s->n; return s->n++; }
-int af_init(Shelf*s,Piece*p,u cap,u*t,u ts,u cells){ if(!ts||ts&(ts-1)||ts<=cap||!cells) return 0; s->p=p; s->n=0; s->cap=cap; s->tab=t; s->mask=ts-1; s->cells=cells; for(u j=0;j<ts;j++) t[j]=NONE; return 1; }
+static u put(Shelf*s,u op,u k,u w,u a,u b,u c){ if(s->probe){ const Piece*q=&s->p[s->probe-1]; return q->op==op&&(q->k==k||s->shy)&&q->w==w&&q->a==a&&q->b==b&&q->c==c?s->probe-1:NONE; }
+    u h=mix(op,k,a,b,c),j=h&s->mask; for(;s->tab[j]!=NONE;j=(j+1)&s->mask){ Piece*q=&s->p[s->tab[j]]; if(q->op==op&&q->k==k&&q->a==a&&q->b==b&&q->c==c) return s->tab[j]; }
+    u at=s->n; if(s->holes){ at=s->hole; while(s->p[at].op!=GONE) at++; s->hole=at+1; }
+    if(at>=s->cap) return NONE; if(at<s->n){ s->holes--; } else s->n++;
+    Piece*q=&s->p[at]; q->op=(uint8_t)op; q->k=(uint8_t)k; q->w=(uint16_t)w; q->a=a; q->b=b; q->c=c; q->sum=h^w*0x9E3779B1u; s->tab[j]=at; return at; }
+int af_init(Shelf*s,Piece*p,u cap,u*t,u ts,u cells){ if(!ts||ts&(ts-1)||ts<=cap||!cells) return 0; s->p=p; s->n=0; s->cap=cap; s->tab=t; s->mask=ts-1; s->cells=cells; s->born=s->holes=s->hole=s->probe=s->shy=0; for(u j=0;j<ts;j++) t[j]=NONE; return 1; }
 #define VMAX 250
 #define DMAX 1000
 u af_join(Shelf*s,int op,int k,u a,u b,u c){ const Piece*P=s->p; u w=1;
@@ -52,8 +55,11 @@ u af_join(Shelf*s,int op,int k,u a,u b,u c){ const Piece*P=s->p; u w=1;
         return put(s,(u)op,(u)k|(still?0:64u),1,a,b,c); } }
     if(op>=ADD&&op<=NE){ if(!value(s,a)||!value(s,b)) return NONE; w=P[a].w+P[b].w+1u; return w>VMAX?NONE:put(s,(u)op,0,w,a,b,0); }
     return NONE; }
-u af_load(Shelf*s,u n){ if(n>s->cap) n=s->cap; for(u j=0;j<n;j++){ Piece q=s->p[j]; u v=q.sum==(mix(q.op,q.k,q.a,q.b,q.c)^q.w*0x9E3779B1u)?af_join(s,q.op,q.k,q.a,q.b,q.c):NONE;
-        if(v!=j||s->p[j].k!=q.k||s->p[j].w!=q.w){ s->n=0; for(u t=0;t<=s->mask;t++) s->tab[t]=NONE; for(u t=0;t<j;t++){ q=s->p[t]; af_join(s,q.op,q.k,q.a,q.b,q.c); } return j; } } return s->n; }
+/* A shelf read in again: first that every record is one the core could have joined, of the right size (so none can hold itself), then that it knows rightly whether it reads what it writes, and that none is there twice. */
+u af_load(Shelf*s,u n){ if(n>s->cap) n=s->cap; for(u t=0;t<=s->mask;t++) s->tab[t]=NONE; s->n=n; s->holes=s->hole=0; u bad=NONE;
+    for(int pass=0;pass<2&&bad==NONE;pass++){ s->shy=!pass; for(u j=0;j<n&&bad==NONE;j++){ Piece q=s->p[j]; s->probe=j+1; u ok=q.sum==(mix(q.op,q.k,q.a,q.b,q.c)^q.w*0x9E3779B1u); if(q.op==GONE){ ok=ok&&!q.k&&!q.w&&!q.a&&!q.b&&!q.c; if(pass) s->holes++; } else ok=ok&&af_join(s,q.op,q.k,q.a,q.b,q.c)==j;
+        if(ok&&pass&&q.op!=GONE){ u h=mix(q.op,q.k,q.a,q.b,q.c)&s->mask; for(;s->tab[h]!=NONE;h=(h+1)&s->mask){ const Piece*o=&s->p[s->tab[h]]; if(o->op==q.op&&o->k==q.k&&o->a==q.a&&o->b==q.b&&o->c==q.c) ok=0; } s->tab[h]=j; } if(!ok) bad=j; } }
+    s->probe=s->shy=0; if(bad==NONE) return n; s->n=s->holes=0; for(u t=0;t<=s->mask;t++) s->tab[t]=NONE; return bad; }
 /* ---- what a value is now */
 static u where(const Run*r,const Shelf*s,u n){ const Piece*p=&s->p[n]; u o; switch(p->op){ case CELL: return p->a; case AT: return p->a+(u)af_value(r,s,p->b)%p->c; case LOC: o=p->a; break; case LAT: o=p->a+(u)af_value(r,s,p->b)%p->c; break;
     default: return ((u)af_value(r,s,p->a)+(u)af_value(r,s,p->b)%p->c)%r->cells; } return o<r->size?r->base+o:NONE; }
@@ -98,6 +104,15 @@ int af_undo(Run*r,const Shelf*s){ if(r->going==2) return 1; if(r->last==NONE||r-
 static void fail(Run*r,const Shelf*s){ u t=r->trial-1; Frame*f=&r->st[t]; int whole=r->top==t+1; turn(r,s,t+1); f->ph=1; f->run=1; f->k=0x80000000u; if(whole) push(r,s->p[f->node].a,1);      /* its body had just ended: all of it has to be undone */
     const i*z=r->trail; U b=f->mark-5; u k=r->trmask; r->trial=(u)z[b&k]; r->wlo=(u)z[(b+1)&k]; r->wlen=(u)z[(b+2)&k]; r->dead=(U)(u)z[(b+4)&k]<<32|(u)z[(b+3)&k]; if(!r->trial) r->floor=0; }
 static int mine(const Run*r,const Shelf*s,u t,u n){ return r->wlen==NONE||t-r->wlo<r->wlen||(t>=s->cells&&n<=r->cells-t); }   /* inside a trial: only the row it was given, and the cells of its own calls */
+u af_melt(Run*r,Shelf*s){ u n=s->n,*on=s->tab,free=0; if(r->going==2) return 0; for(u j=0;j<=s->mask;j++) on[j]=j<s->born;
+    #define REACH(v) do{ u q_=(u)(v); if(q_<n) on[q_]=1; }while(0)
+    for(u j=0;j<r->cells;j++) REACH(r->m[j]); for(u j=0;j<r->top;j++){ REACH(r->st[j].node); REACH(r->st[j].k); } REACH(r->last);
+    U lo=r->tr; for(u j=0;j<r->top;j++){ const Frame*f=&r->st[j]; if(s->p[f->node].op==TRY&&!f->back&&(f->ph||f->run)&&f->mark-5<lo) lo=f->mark-5; }      /* the outermost trial that is not yet decided, or just being undone: from its beginning on, all may still be needed */
+    if(lo>r->low) r->low=lo; for(U t=lo;t<r->tr;t++) REACH(r->trail[t&r->trmask]);
+    for(int more=1;more;){ more=0; for(u j=n;j--;) if(on[j]==1){ on[j]=2; const Piece*p=&s->p[j]; u k[3]={p->a,p->b,p->c}; for(int z=0;z<3;z++) if(k[z]<n&&!on[k[z]]){ on[k[z]]=1; if(k[z]>j) more=1; } } }
+    for(u j=0;j<n;j++) if(!on[j]&&s->p[j].op!=GONE){ Piece z={GONE,0,0,0,0,0,mix(GONE,0,0,0,0)}; s->p[j]=z; free++; }
+    s->holes+=free; s->hole=s->born; for(u j=0;j<=s->mask;j++) s->tab[j]=NONE;
+    for(u j=0;j<n;j++){ const Piece*p=&s->p[j]; if(p->op==GONE) continue; u h=mix(p->op,p->k,p->a,p->b,p->c)&s->mask; while(s->tab[h]!=NONE) h=(h+1)&s->mask; s->tab[h]=j; } return free; }
 #define KID(n,b) do{ f->run=1; push(r,(n),(b)); }while(0)
 #define POP r->top--
 #define GIVEUP do{ fail(r,s); goto next; }while(0)
@@ -131,8 +146,8 @@ int af_go(Run*r,Shelf*s,I left){ i*m=r->m; for(;;){ next:
         case SAY: if(b) (void)back(r); else { if(r->trial) GIVEUP; i v=af_value(r,s,p->a),port=af_value(r,s,p->b); note(r,(u)v); r->said=r->tr; if(r->say) r->say(r->who,port,v); } POP; break;
         case ASK: if(b) (void)back(r); else { if(r->trial) GIVEUP; const Piece*Q=p->a==NONE?0:&s->p[p->a],*A=p->c==NONE?0:&s->p[p->c]; u nq=0,na=0,q=Q?span(r,s,Q,&nq):0,a=A?span(r,s,A,&na):0; i door=af_value(r,s,p->b); note(r,0); r->said=r->tr;
                 i got=r->ask?r->ask(r->who,door,nq?m+q:0,nq,na>1?m+a+1:0,na>1?na-1:0):-1; if(got>=(i)na) got=(i)na-1; if(na) m[a]=got; r->owe=(nq+na+15)/16; r->ticks+=r->owe; } POP; break;
-        case LOOK: case MAKE: if(b) unwrite(r); else { u t=where(r,s,p->a); if(t!=NONE&&!mine(r,s,t,1)) GIVEUP; i v=-1; if(p->op==LOOK){ u n=(u)af_value(r,s,p->b); i c=af_value(r,s,p->c); const Piece*q=n<s->n?&s->p[n]:0; v=c==6?(i)s->n:!q?-1:c==0?q->op:c==1?q->k:c==2?q->w:c==3?(i)q->a:c==4?(i)q->b:c==5?(i)q->c:-1; }
-                else { u o=spot(r,s,&s->p[p->b]); if(o!=NONE){ const i*z=m+o; v=(i)af_join(s,z[0],z[1]&255,(u)z[2],(u)z[3],(u)z[4]); } } note(r,t); note(r,t==NONE?0:(u)m[t]); if(t!=NONE) m[t]=v; } POP; break;
+        case LOOK: case MAKE: if(b) unwrite(r); else { u t=where(r,s,p->a); if(t!=NONE&&!mine(r,s,t,1)) GIVEUP; i v=-1; if(p->op==LOOK){ u n=(u)af_value(r,s,p->b); i c=af_value(r,s,p->c); const Piece*q=n<s->n&&s->p[n].op!=GONE?&s->p[n]:0; v=c==6?(i)s->n:!q?-1:c==0?q->op:c==1?q->k:c==2?q->w:c==3?(i)q->a:c==4?(i)q->b:c==5?(i)q->c:-1; }
+                else { u o=spot(r,s,&s->p[p->b]); if(o!=NONE){ const i*z=m+o; v=(i)af_join(s,z[0],z[1]&255,(u)z[2],(u)z[3],(u)z[4]); if(v==-1&&s->n>=s->cap){ r->owe=s->n/16+1; r->ticks+=r->owe; if(af_melt(r,s)) v=(i)af_join(s,z[0],z[1]&255,(u)z[2],(u)z[3],(u)z[4]); } } } note(r,t); note(r,t==NONE?0:(u)m[t]); if(t!=NONE) m[t]=v; } POP; break;
         case FLOW: case GROW: { const Piece*A=&s->p[p->a],*B=&s->p[p->b],*X=&s->p[p->c]; u a,w,x,seed=0; if(b&&p->op==GROW&&p->k&32) seed=back(r); if(b&&p->k&64){ x=back(r); w=back(r); a=back(r); } else { a=spot(r,s,A); w=spot(r,s,B); x=spot(r,s,X); if(a!=NONE&&w!=NONE&&x!=NONE&&p->k&64&&(over(a,A->c,w,B->c)||over(a,A->c,x,X->c))) a=NONE; if(a==NONE||w==NONE||x==NONE){ a=w=x=NONE; r->slips+=(u)!b; } else if(!b&&!mine(r,s,a,A->c)) GIVEUP; else if(!b&&r->wlen!=NONE&&a-r->wlo<r->wlen&&A->c>r->wlen-(a-r->wlo)) GIVEUP; if(!b&&p->k&64){ note(r,a); note(r,w); note(r,x); } if(!b&&p->op==GROW&&p->k&32) note(r,seed=(u)r->ticks*0x2545F491u); }
             if(a<r->cells&&w<r->cells&&x<r->cells){ if(p->op==FLOW) af_flow(m,a,w,x,A->c,X->c,p->k&63,b); else if(p->k&32) af_grow_chance(m,a,w,x,B->c,X->c,p->k&31,b,seed); else af_grow(m,a,w,x,B->c,X->c,p->k&31,b); } U cost=((p->op==FLOW?B->c:A->c)+15)/16; r->owe=cost; r->ticks+=cost; POP; } break;
         default: POP; } } }

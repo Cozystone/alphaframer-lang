@@ -83,3 +83,27 @@ to table_get(&t[], key, other, &out):
     if spot >= 0:
         if t[spot]:
             out = t[spot + 2]
+
+to sort_by(&order[], &key[]):       # order: 0, 1, 2 ... put so that key[order[0]] is the smallest; equal ones keep their places
+    let v, j, gap = 1
+    each i below len(order):
+        order[i] = i
+    while gap * 3 < len(order):
+        gap = gap * 3 + 1
+    while gap > 0:
+        each i from gap below len(order):
+            v = order[i]
+            j = i
+            while j >= gap:
+                if key[order[j - gap]] < key[v] or key[order[j - gap]] == key[v] and order[j - gap] < v:
+                    leave
+                order[j] = order[j - gap]
+                j -= gap
+            order[j] = v
+        gap = gap // 3
+
+to same(&a[], &b[]):                # 1 if the two rows hold the same numbers
+    each i below len(a):
+        if a[i] != b[i]:
+            give 0
+    give len(a) == len(b)

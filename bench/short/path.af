@@ -1,0 +1,27 @@
+# shortest path in 40x40 mazes, breadth first
+name N = 40
+name ALL = 1600
+cell dist[ALL]
+cell queue[ALL]
+cell page[40000]
+
+to shortest(maze):                 # -1: no way
+    let here, tail = 1, x, y, dx[4] = 1 -1 0 0, dy[4] = 0 0 1 -1
+    dist = -1
+    dist[0] = 0
+    queue[0] = 0
+    each head from 0 below tail:
+        here = queue[head]
+        each k below 4:
+            x = here % N + dx[k]
+            y = here // N + dy[k]
+            if 0 <= x < N and 0 <= y < N and dist[y * N + x] < 0 and page[1 + (maze * N + y) * (N + 1) + x] == '.':
+                dist[y * N + x] = dist[here] + 1
+                queue[tail] = y * N + x
+                tail += 1
+    give dist[ALL - 1]
+
+to live:
+    ask READ with "mazes.txt" into page
+    each m below 20:
+        say shortest(m)

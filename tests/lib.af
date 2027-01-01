@@ -70,6 +70,15 @@ to test_numbers:
         expect 0 <= n < 10
     expect 8000 < s < 10000
 
+to test_sort_by:
+    let key[30], order[30], bad
+    each i below 30:
+        key[i] = i * 7 % 10
+    sort_by(order, key)
+    each i below 29:
+        bad += key[order[i]] * 100 + order[i] >= key[order[i + 1]] * 100 + order[i + 1]
+    expect bad == 0 and key[order[29]] == 9
+
 to test_table:
     each i below 10:
         n = table_put(tab, i * 1000 - 3, i * i)

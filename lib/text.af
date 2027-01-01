@@ -85,9 +85,10 @@ to text_field(&t[], which, mark, &out[]):   # the part 0, 1, 2 ... between the m
         while i <= t[0] and t[i] != mark:
             text_letter(out, t[i])
             i += 1
+    give out[0]
 
 to text_line(&t[], which, &out[]):          # line 0, 1, 2 ...; out[0] is -1 if there is no such line
-    text_field(t, which, '\n', out)
+    give text_field(t, which, '\n', out)
 
 to text_begins(&t[], &what[], &yes):
     yes = t[0] >= what[0]

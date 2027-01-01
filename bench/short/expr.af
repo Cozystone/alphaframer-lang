@@ -1,0 +1,59 @@
+# a calculator: + - * / (rounded down), brackets, unary minus
+use "text"
+cell src[300]
+cell pos
+cell bad
+
+to peek:                       # the next letter that is no space; 0 at the end
+    while src[pos] == ' ' and pos <= src[0]:
+        pos += 1
+    give src[pos] * (pos <= src[0])
+
+to atom:
+    let c = peek(), v, from_ = pos + 1
+    pos += 1
+    if c == '-':
+        give -atom()
+    if c == '(':
+        v = sum()
+        bad |= peek() != ')'
+        pos += 1
+        give v
+    pos -= 1
+    while pos <= src[0] and '0' <= src[pos] <= '9':
+        v = v * 10 + src[pos] - '0'
+        pos += 1
+    bad |= pos < from_
+    give v
+
+to product:
+    let v = atom(), w, c = peek()
+    while not bad and (c == '*' or c == '/'):
+        pos += 1
+        w = atom()
+        bad |= c == '/' and w == 0
+        v = v * w if c == '*' else v // w
+        c = peek()
+    give v
+
+to sum:
+    let v = product(), w, c = peek()
+    while not bad and (c == '+' or c == '-'):
+        pos += 1
+        w = product()
+        v = v + w if c == '+' else v - w
+        c = peek()
+    give v
+
+to live:
+    let v
+    hear src
+    while src[0] >= 0:
+        pos = 1
+        bad = 0
+        v = sum()
+        if bad or peek() != 0:
+            say "error"
+        else:
+            say v
+        hear src

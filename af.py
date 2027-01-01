@@ -14,7 +14,7 @@ u32,i32,u8,u16,u64=C.c_uint32,C.c_int32,C.c_uint8,C.c_uint16,C.c_uint64; NONE=0x
 VALS='NUM CELL AT LOC LAT REF ADR TICKS ADD SUB MUL DIV MOD SHL SHR AND OR XOR MIN MAX LT LE EQ NE ARR LARR RREF ARG BOUND'.split(); DOES='INC DEC MIX SET SWAP THEN AGAIN IF TRY HEAR SAY FLOW GROW NOP LOOK MAKE DO CALL ASK'.split(); OPS={n:i for i,n in enumerate(VALS)}|{n:32+i for i,n in enumerate(DOES)}; NAME={v:k for k,v in OPS.items()}
 class Wrong(Exception): pass
 class Piece(C.Structure): _fields_=[('op',u8),('k',u8),('w',u16),('a',u32),('b',u32),('c',u32),('sum',u32)]
-class Shelf(C.Structure): _fields_=[('p',C.POINTER(Piece)),('n',u32),('cap',u32),('tab',C.POINTER(u32)),('mask',u32),('cells',u32)]
+class Shelf(C.Structure): _fields_=[('p',C.POINTER(Piece)),('n',u32),('cap',u32),('tab',C.POINTER(u32)),('mask',u32),('cells',u32),('born',u32),('holes',u32),('hole',u32),('probe',u32),('shy',u32)]
 class Frame(C.Structure): _fields_=[('mark',u64),('node',u32),('k',u32),('back',u8),('ph',u8),('run',u8),('pad',u8),('pad2',u32)]
 assert C.sizeof(Frame)==24 and C.sizeof(Piece)==20
 HEAR=C.CFUNCTYPE(i32,C.c_void_p,i32); SAY=C.CFUNCTYPE(None,C.c_void_p,i32,i32); ASK=C.CFUNCTYPE(i32,C.c_void_p,i32,C.POINTER(i32),u32,C.POINTER(i32),u32); BIG='tr low said begun floor dead ticks owe'.split(); SMALL='cells stcap trmask top last base size trial wlo wlen slips going'.split()
@@ -30,7 +30,7 @@ def core():
     src=os.path.join(HERE,'core','alphaframer.c'); out=os.path.join(HERE,'core','alphaframer'+EXT)
     if not os.path.exists(out) or os.path.getmtime(out)<max(os.path.getmtime(src),os.path.getmtime(src[:-1]+'h')): build(src,out)
     L=_core=C.CDLL(out); S,R,P,U=C.POINTER(Shelf),C.POINTER(Run),C.POINTER(Piece),C.POINTER(u32)
-    for f,a,r in [('init',[S,P,u32,U,u32,u32],C.c_int),('join',[S,C.c_int,C.c_int,u32,u32,u32],u32),('load',[S,u32],u32),('born',[R,C.POINTER(i32),u32,u32,C.POINTER(Frame),u32,C.POINTER(i32),u32],C.c_int),('sound',[R,S],C.c_int),('start',[R,S,u32],C.c_int),('undo',[R,S],C.c_int),('go',[R,S,C.c_int64],C.c_int)]: g=getattr(L,'af_'+f); g.argtypes=a; g.restype=r
+    for f,a,r in [('init',[S,P,u32,U,u32,u32],C.c_int),('join',[S,C.c_int,C.c_int,u32,u32,u32],u32),('load',[S,u32],u32),('born',[R,C.POINTER(i32),u32,u32,C.POINTER(Frame),u32,C.POINTER(i32),u32],C.c_int),('sound',[R,S],C.c_int),('start',[R,S,u32],C.c_int),('undo',[R,S],C.c_int),('go',[R,S,C.c_int64],C.c_int),('melt',[R,S],u32)]: g=getattr(L,'af_'+f); g.argtypes=a; g.restype=r
     return L
 class Life:
     """cells, shelf and run together: the whole of a being written in this language"""
@@ -44,9 +44,11 @@ class Life:
         s.ears=lambda port:0; s.said=[]; s.mouth=lambda port,v:s.said.append((port,v)); s._h,s._s=HEAR(lambda w,p:s.ears(p)),SAY(lambda w,p,v:s.mouth(p,v)); s.r.hear,s.r.say=s._h,s._s; s.doors=doors.Doors(); s._a=ASK(lambda w,d,q,nq,a,na:s.doors.ask(d,q[:nq] if nq else [],a,na)); s.r.ask=s._a; s.names,s.where,s.own,s.slot={}, {}, {}, {}; s.main=None; s.text=''; s.hopes=[]
     def join(s,op,a=0,b=0,c=0,k=0):
         n=s.L.af_join(s.shelf,OPS[op],k,a&NONE,b&NONE,c&NONE)
-        if n==NONE: raise Wrong('the shelf of pieces is full' if s.shelf.n>=s.cap else f'these cannot be joined: {op}'+(' (the rows do not fit one another, or lie over one another)' if op in('FLOW','GROW') else ' (too big)'))
+        if n==NONE: raise Wrong('the shelf of pieces is full' if s.shelf.n>=s.cap and s.shelf.holes==0 else f'these cannot be joined: {op}'+(' (the rows do not fit one another, or lie over one another)' if op in('FLOW','GROW') else ' (too big)'))
         return n
+    def melt(s): return s.L.af_melt(s.r,s.shelf)      # lets go of pieces nothing can reach any more; what went before cannot be undone then
     def start(s,name):
+        if s.shelf.n+20>s.cap and s.shelf.holes<20 and not s.r.top: s.melt()
         n=s.names[name] if isinstance(name,str) else name; own=s.own.get(name)
         if own and own[0]: raise Wrong(f'{name} wants to be handed something; only another piece can do it')
         if own and own[1]: n=s.join('CALL',s.join('NUM',n),NONE,own[1])
@@ -62,8 +64,8 @@ class Life:
         if len(v)!=(n or 1): raise Wrong(f'{name} has {n or 1} cells, not {len(v)}')
         for i,x in enumerate(v): s.m[a+i]=int(x)
     def save(s,path):       # written whole beside the old one, then put in its place: a power cut costs nothing already kept
-        r=s.r; about=repr((s.names,s.where,s.own,s.slot,s.main,s.text,s.hopes)).encode(); nt=min(r.tr,s.ntrail); body=struct.pack('<7Q',s.named,s.cells-s.named,s.cap,s.stack,s.ntrail,s.shelf.n,len(about))+struct.pack('<8Q12I',*(getattr(r,n) for n in BIG+SMALL))+about+C.string_at(s.p,20*s.shelf.n)+C.string_at(s.m,4*s.cells)+C.string_at(s.st,24*r.top)+C.string_at(s.trail,4*nt)
-        with open(path+'.new','wb') as f: f.write(b'AFLIFE03'+struct.pack('<I',zlib.crc32(body))+body); f.flush(); os.fsync(f.fileno())
+        r=s.r; about=repr((s.names,s.where,s.own,s.slot,s.main,s.text,s.hopes)).encode(); nt=min(r.tr,s.ntrail); body=struct.pack('<7Q',s.named,s.cells-s.named,s.cap,s.stack,s.ntrail,s.shelf.n|s.shelf.born<<32,len(about))+struct.pack('<8Q12I',*(getattr(r,n) for n in BIG+SMALL))+about+C.string_at(s.p,20*s.shelf.n)+C.string_at(s.m,4*s.cells)+C.string_at(s.st,24*r.top)+C.string_at(s.trail,4*nt)
+        with open(path+'.new','wb') as f: f.write(b'AFLIFE04'+struct.pack('<I',zlib.crc32(body))+body); f.flush(); os.fsync(f.fileno())
         if os.path.exists(path): os.replace(path,path+'.before')
         os.replace(path+'.new',path)
         if os.name!='nt':       # the new name itself has to reach the disk
@@ -82,13 +84,14 @@ class Life:
     @staticmethod
     def wake(path):
         d=open(path,'rb').read()
-        if d[:8]!=b'AFLIFE03': raise Wrong(f'{path} is not a life of this version')
+        if d[:8]!=b'AFLIFE04': raise Wrong(f'{path} is not a life of this version')
         if len(d)<172 or zlib.crc32(d[12:])!=struct.unpack('<I',d[8:12])[0]: raise Wrong(f'{path} is torn')
-        named,spare,cap,st,nt,n,la=struct.unpack_from('<7Q',d,12); v=struct.unpack_from('<8Q12I',d,68); o=68+112; R=dict(zip(BIG+SMALL,v))
+        named,spare,cap,st,nt,n,la=struct.unpack_from('<7Q',d,12); born,n=n>>32,n&NONE; v=struct.unpack_from('<8Q12I',d,68); o=68+112; R=dict(zip(BIG+SMALL,v))
         if n>cap or R['top']>st or o+la+20*n+4*(named+spare)+24*R['top']+4*min(R['tr'],nt)!=len(d): raise Wrong(f'{path} does not hold together')
         s=Life(named,spare,cap,st,nt); s.names,s.where,s.own,s.slot,s.main,s.text,s.hopes=ast.literal_eval(d[o:o+la].decode()); o+=la
         for x,size in ((s.p,20*n),(s.m,4*s.cells),(s.st,24*R['top']),(s.trail,4*min(R['tr'],nt))): C.memmove(x,d[o:o+size],size); o+=size
         if s.L.af_load(s.shelf,n)!=n: raise Wrong(f'{path}: a piece is torn')
+        s.shelf.born=min(born,n)
         for k,x in R.items():
             if k not in('cells','stcap','trmask'): setattr(s.r,k,x)
         if not s.L.af_sound(s.r,s.shelf): raise Wrong(f'{path}: this life would go astray')
@@ -97,7 +100,7 @@ class Life:
         import hard; return hard.harden(s,names or list(s.names))
 # ---------------------------------------------------------------- text -> pieces
 BIN={ast.Add:'ADD',ast.Sub:'SUB',ast.Mult:'MUL',ast.FloorDiv:'DIV',ast.Mod:'MOD',ast.RShift:'SHR',ast.LShift:'SHL',ast.BitAnd:'AND',ast.BitOr:'OR',ast.BitXor:'XOR'}; CMP={ast.Lt:'LT',ast.LtE:'LE',ast.Eq:'EQ',ast.NotEq:'NE',ast.Gt:'LT',ast.GtE:'LE'}; W=r'[^\W\d]\w*'
-KEPT={'cell','to','let','while','if','else','try','keep','rest','hear','say','do','look','make','flow','grow','ticks','min','max','abs','at','and','or','not','with','in','each','expect','imagine','bring','ask','elif','len'}; NUMS=doors.DOORS
+KEPT={'cell','to','let','while','if','else','try','keep','rest','hear','say','do','look','make','flow','grow','ticks','min','max','abs','at','and','or','not','with','in','each','expect','imagine','bring','give','leave','ask','elif','len'}; NUMS=doors.DOORS
 def gives(l):
     """PLACE OP VALUE, where OP stands outside all brackets"""
     d=0
@@ -140,8 +143,8 @@ def gather(text,near=HERE,name='',seen=None,words=None):
                 seen.add(p); a,b,_=gather(open(p,encoding='utf8').read(),os.path.dirname(p),os.path.basename(p),seen,words); out+=a; whole+=b
         else: out.append((no,ind,t))
     return out,whole,words
-def read(text,near=HERE,watch=False,**kw):
-    errs=[]
+def read(text,near=HERE,watch=False,_wants=None,**kw):
+    errs=[]; raw_=text
     lines,whole,words=gather(text,near); text='\n'.join(whole); said={k:v for v,k in words.items()}; where={}; decl=[]; at=0; heads={}; fixed_names={}
     def fold(t,no):
         def f(x):
@@ -205,13 +208,10 @@ def read(text,near=HERE,watch=False,**kw):
         for no,_,l in body_of[h]:
             for g in order[order.index(h):]:
                 if g not in slots and re.search(rf'(?<!\w){re.escape(g)}(?!\w)',l): slots[g]=at; at+=1
-    wants={}                # how many cells of its own each piece needs, known before any is made: then a piece that calls itself takes no more than that
     for h,(no,args) in heads.items():
-        n=sum(1+(x[2]==-1) for x in args); had=set()
-        for no,_,l in body_of[h]:
-            if m:=re.match(rf'let\s+({W})(?:\[([^\]]+)\])?',l): n+=fold(m[2],no) if m[2] else 1; had|=set() if m[2] else {m[1]}
-            elif (m:=re.match(rf'each\s+({W})\s',l)) and m[1] not in had|{x[0] for x in args}: had.add(m[1]); n+=1
-        wants[h]=n
+        if any(l.startswith('give ') for _,_,l in body_of[h]): args.append(('_out',True,None))      # a piece that gives something has a place for it, which nobody has to name
+        if sum(1+(x[2]==-1) for x in args)>16: raise Wrong(f'line {no}: no more than 16 can be handed over')
+    wants=_wants or {}; short=[False]
     L=Life(max(at,1),**kw); L.where=where; L.text=text; L.slot=slots; J=L.join
     for a,n,v in decl:
         for i in range(n if v else 0): L.m[a+i]=v[i%len(v)]
@@ -259,6 +259,7 @@ def read(text,near=HERE,watch=False,**kw):
             if isinstance(x,ast.BinOp):
                 if type(x.op) not in BIN: raise Wrong(f'line {no}: '+('there are only whole numbers here: use // ' if isinstance(x.op,ast.Div) else 'there is no such reckoning here'))
                 return J(BIN[type(x.op)],e(x.left,no),e(x.right,no))
+            if isinstance(x,ast.IfExp): a,b=e(x.body,no),e(x.orelse,no); return J('ADD',b,J('MUL',J('SUB',a,b),J('NE',e(x.test,no),J('NUM',0))))       # both are reckoned, one is taken
             if isinstance(x,ast.BoolOp):
                 v=[J('NE',e(y,no),J('NUM',0)) for y in x.values]; n=v[0]
                 for y in v[1:]: n=J('AND' if isinstance(x.op,ast.And) else 'OR',n,y)
@@ -291,9 +292,49 @@ def read(text,near=HERE,watch=False,**kw):
             if isinstance(x,ast.Name) and (x.id in loc or x.id in where):
                 n=(loc[x.id] if x.id in loc else where[x.id])[1]; return address(x,no),J('LOC',loc[x.id][0]+1) if n==-1 else J('NUM',n or 1)
             return J('ADR',spot(x,no)),J('NUM',1)
-        def parse(t,no):
+        def bare(t,no):
             try: return ast.parse(t.strip(),mode='eval').body
             except (SyntaxError,ValueError): raise Wrong(f'line {no}: I cannot read `{t.strip()}`') from None
+        ahead=[[]]; flag=[None]; loops=[]
+        def own():
+            if top[0]>=256: raise Wrong('a piece may have 256 cells of its own, and here it would need more')
+            top[0]+=1; return top[0]-1
+        class Lift(ast.NodeTransformer):        # a piece used as a value is lived first, and its answer stands in a cell of its own
+            def visit_Call(s,x):
+                x=s.generic_visit(x); g=x.func.id if isinstance(x.func,ast.Name) else None
+                if g not in heads or x.keywords: return x
+                w=heads[g][1]
+                if not w or not w[-1][1] or w[-1][2]: raise Wrong(f'line {s.no}: {g} gives no number')
+                c=own(); k=f'_t{c}'; loc[k]=(c,None,False); ahead[0].append(call(g,x.args+[ast.Name(k)],s.no)); return ast.Name(k)
+        def parse(t,no): z=Lift(); z.no=no; return z.visit(bare(t,no))
+        def free(f):        # nothing has told us to leave
+            f=sorted(f); n=J('LOC',f[0])
+            for x in f[1:]: n=J('OR',n,J('LOC',x))
+            return J('EQ',n,J('NUM',0))
+        def parts(t):       # cut at the commas that stand outside all brackets
+            o=['']; d=0
+            for c in t: d+=(c in '([')-(c in ')]'); o=o+[''] if c==',' and not d else o[:-1]+[o[-1]+c]
+            return [x.strip() for x in o]
+        def many(x): return (loc.get(x.id) or where.get(x.id) or (0,0))[1] if isinstance(x,ast.Name) else 0
+        def build(t,l,no,anew):     # a whole row: one number fills it, a row as long is copied; anything else is a text out of texts and numbers
+            xs=parse('_('+l+')',no).args; n=many(ast.Name(t))
+            if not xs: raise Wrong(f'line {no}: {t} out of what?')
+            one=xs[0]; part=isinstance(one,ast.Subscript) and isinstance(one.slice,ast.Slice); m=many(one)
+            if anew and len(xs)==1 and not part and (not m or (m==n>0 and one.id not in said)):
+                c=own(); k=f'_t{c}'; loc[k]=(c,None,False); o=[]
+                if m: w=ast.Subscript(one,ast.Name(k))
+                else: q=own(); w=ast.Name(f'_t{q}'); loc[w.id]=(q,None,False); o=[J('SET',J('LOC',q),e(one,no))]
+                i=J('LOC',c); return o+[J('SET',i,J('NUM',0)),J('AGAIN',J('LT',i,span(ast.Name(t),no)[1]),J('THEN',J('SET',spot(ast.Subscript(ast.Name(t),ast.Name(k)),no),e(w,no)),J('INC',i,J('NUM',1))))]
+            for g in ('text_clear','text_add','text_add_number'):
+                if g not in heads: raise Wrong(f'line {no}: to put texts together, write use "text" at the top')
+            o=[]
+            if anew and isinstance(xs[0],ast.Name) and xs[0].id==t: xs=xs[1:]
+            elif anew: o.append(call('text_clear',t,no))
+            if any(isinstance(y,ast.Name) and y.id==t for x in xs for y in ast.walk(x)): raise Wrong(f'line {no}: {t} can stand only first in what {t} is made of')
+            for x in xs:
+                b=x.value if isinstance(x,ast.Subscript) and isinstance(x.slice,ast.Slice) else x; n=(loc.get(b.id) or where.get(b.id) or (0,0))[1] if isinstance(b,ast.Name) else 0
+                o.append(call('text_add' if n else 'text_add_number',[ast.Name(t),x],no))
+            return o
         val=lambda t,no: e(parse(t,no),no); place=lambda t,no: spot(mine(parse(t,no),no),no)
         def mine(x,no):
             y=x.value if isinstance(x,ast.Subscript) else x
@@ -315,8 +356,9 @@ def read(text,near=HERE,watch=False,**kw):
                 return J('RREF',b,0,k)
             return J('RREF',J('LOC',a),0,n) if ref else J('LARR' if ref is not None else 'ARR',a,0,n)
         def handed(g,t,no):
-            a=parse('_('+t+')',no).args if t.strip() else []; want=heads[g][1] if g else [(None,False,None)]*len(a)
-            if len(a)!=len(want): raise Wrong(f'line {no}: {g} wants {len(want)} things handed over, not {len(a)}')
+            a=(parse('_('+t+')',no).args if t.strip() else []) if isinstance(t,str) else t; want=heads[g][1] if g else [(None,False,None)]*len(a)
+            if g and len(a)==len(want)-1 and want[-1][0]=='_out': c=own(); loc[f'_t{c}']=(c,None,False); a=a+[ast.Name(f'_t{c}')]      # what it gives is not wanted here
+            if len(a)!=len(want): raise Wrong(f'line {no}: {g} wants {len(want)-(want[-1:]!=[] and want[-1][0]=='_out')} things handed over, not {len(a)}')
             v=[y for x,w in zip(a,want) for y in (span(x,no) if w[2]==-1 else [address(x,no)] if w[1] else [e(x,no)])]; n=NONE
             for x,w in zip(a,want):
                 if w[1] and w[2] and w[2]>0:
@@ -326,46 +368,65 @@ def read(text,near=HERE,watch=False,**kw):
             return n,len(v)
         ls=body_of[h]
         def hope(x,t,no):       # if it is not so: both sides, then which expectation it was
-            L.hopes.append([str(no),t.strip()]); z=J('SAY',J('NUM',len(L.hopes)-1),J('NUM',doors.EXPECT))
+            L.hopes.append([str(no),re.sub(r'_s\d+_',lambda m: json.dumps(said[m[0]],ensure_ascii=False),t.strip())]); z=J('SAY',J('NUM',len(L.hopes)-1),J('NUM',doors.EXPECT))
             if isinstance(x,ast.Compare):
                 for y in reversed([x.left]+x.comparators): z=J('THEN',J('SAY',e(y,no),J('NUM',doors.SIDE)),z)
             return J('IF',e(x,no),J('NOP'),z)
         def inside(t,no):       # watching: is what is written on inside its row?
-            x=parse(t,no)
+            x=bare(t,no)
+            if any(isinstance(y,ast.Call) for y in ast.walk(x)): return []
             if not watch or not isinstance(x,ast.Subscript) or not isinstance(x.value,ast.Name) or isinstance(x.slice,ast.Constant): return []
             _,n=span(x.value,no); k=e(x.slice,no); L.hopes.append([str(no),f'{t.strip()} is written on, outside its row']); z=J('THEN',J('SAY',k,J('NUM',doors.SIDE)),J('SAY',J('NUM',len(L.hopes)-1),J('NUM',doors.EXPECT)))
             return [J('IF',J('AND',J('LE',J('NUM',0),k),J('LT',k,n)),J('NOP'),z)]
+        def wanted(g):
+            if g not in wants: short[0]=True
+            return wants.get(g,256)
         def call(g,t,no):
             a,n=handed(g,t,no); own=L.own.get(g)
             if g in L.names and not own: return L.names[g]
-            return J('CALL',J('NUM',L.names[g]) if g in L.names else J('CELL',slots[g]),a,wants[g])
+            return J('CALL',J('NUM',L.names[g]) if g in L.names else J('CELL',slots[g]),a,own[1] if own else wanted(g))
+        def tie(v): return v[0] if len(v)==1 else J('THEN',tie(v[:len(v)//2]),tie(v[len(v)//2:]))       # halved, so that a long piece does not lie deep
         def block(i,ind,one=False):
-            out=[]
+            out=[]; total=set()
             while i<len(ls) and ls[i][1]==ind and not(one and out):
-                no,_,l=ls[i]; i+=1
+                no,_,l=ls[i]; i+=1; acc=set(); before=len(out); ahead[0]=mine_=[]
                 def body(i): 
                     if i>=len(ls) or ls[i][1]<=ind: raise Wrong(f'line {no}: nothing stands inside')
-                    return block(i,ls[i][1])
+                    b,i,f=block(i,ls[i][1]); acc.update(f); ahead[0]=mine_; return b,i
+                def last(f):        # worked out when the inside is done, not before
+                    ahead[0]=q=[]; v=f(); ahead[0]=mine_; return v,q
+                def loop(c,i,first=(),step=()):
+                    again=list(mine_) if not step else []; loops.append([None]); b,i=body(i); f=loops.pop()[0]; rest=again+list(step); go_on=c
+                    if acc: go_on=J('AND',J('NE',c,J('NUM',0)),free(acc)); rest=[J('IF',free(acc),tie(rest),J('NOP'))] if rest else []
+                    acc.discard(f); return list(first)+([J('SET',J('LOC',f),J('NUM',0))] if f is not None else [])+[J('AGAIN',go_on,tie([b]+rest))],i
                 try:
-                    if m:=re.fullmatch(r'while\s+(.*):',l): c=val(m[1],no); b,i=body(i); out.append(J('AGAIN',c,b))
+                    if m:=re.fullmatch(r'while\s+(.*):',l): c=val(m[1],no); z,i=loop(c,i); out+=z
                     elif m:=re.fullmatch(r'if\s+(.*):',l):
                         c=val(m[1],no); b,i=body(i); z=J('NOP')
-                        if i<len(ls) and ls[i][1]==ind and ls[i][2].startswith('elif '): ls[i]=(ls[i][0],ind,ls[i][2][2:]); z,i=block(i,ind,True)
+                        if i<len(ls) and ls[i][1]==ind and ls[i][2].startswith('elif '): ls[i]=(ls[i][0],ind,ls[i][2][2:]); z,i,f=block(i,ind,True); acc.update(f); ahead[0]=mine_
                         elif i<len(ls) and ls[i][1]==ind and ls[i][2]=='else:': no=ls[i][0]; i+=1; z,i=body(i)
                         out.append(J('IF',c,b,z))
                     elif m:=re.fullmatch(r'try(?:\s+(\S.*?)\s+ticks)?(?:\s+within\s+(.+))?:',l):
                         lim=J('BOUND',val(m[1] or '0',no),row(m[2],no) if m[2] else NONE) if m[1] or m[2] else NONE; b,i=body(i)
                         if not(i<len(ls) and ls[i][1]==ind and ls[i][2].startswith('keep if ')): raise Wrong(f'line {no}: a try ends with `keep if ...`')
-                        out.append(J('TRY',b,val(ls[i][2][8:],ls[i][0]),lim)); i+=1
-                    elif m:=re.fullmatch(rf'each\s+({W})\s+below\s+(.*):',l):
+                        v,q=last(lambda: val(ls[i][2][8:],ls[i][0])); out.append(J('TRY',tie([b]+q),v,lim)); i+=1
+                    elif m:=re.fullmatch(rf'each\s+({W})\s+(?:from\s+(.*)\s+)?below\s+(.*):',l):
                         if m[1] in loc:
                             if loc[m[1]][1] or loc[m[1]][2]: raise Wrong(f'line {no}: {m[1]} is taken')
                         else: new(m[1],no,loc); loc[m[1]]=(top[0],None,False); top[0]+=1
-                        c=J('LOC',loc[m[1]][0]); w=J('LT',c,val(m[2],no)); b,i=body(i); out+=[J('SET',c,J('NUM',0)),J('AGAIN',w,J('THEN',b,J('INC',c,J('NUM',1))))]
+                        c=J('LOC',loc[m[1]][0]); a=val(m[2] or '0',no); w=J('LT',c,val(m[3],no)); z,i=loop(w,i,[J('SET',c,a)],[J('INC',c,J('NUM',1))]); out+=z
+                    elif l=='leave':
+                        if not loops: raise Wrong(f'line {no}: there is no loop to leave')
+                        if loops[-1][0] is None: loops[-1][0]=own()
+                        acc.add(loops[-1][0]); out.append(J('SET',J('LOC',loops[-1][0]),J('NUM',1)))
+                    elif l=='give' or l.startswith('give '):
+                        if l!='give': out.append(J('SET',place('_out',no),val(l[5:],no)))
+                        if flag[0] is None: flag[0]=own()
+                        acc.add(flag[0]); out.append(J('SET',J('LOC',flag[0]),J('NUM',1)))
                     elif m:=re.fullmatch(r'imagine(?:\s+(.*?)\s+ticks)?(?:\s+within\s+(.+))?:',l):
                         b,i=body(i); q=re.fullmatch(r'bring\s+(.*)\s+into\s+(.*)',ls[i][2]) if i<len(ls) and ls[i][1]==ind else None
                         if not q: raise Wrong(f'line {no}: an imagining ends with `bring VALUE into PLACE`')
-                        i+=1; out.append(J('TRY',b,val(q[1],no),J('BOUND',val(m[1] or '0',no),row(m[2],no) if m[2] else NONE,place(q[2],no),k=1),k=1))
+                        i+=1; v,w=last(lambda: val(q[1],no)); out.append(J('TRY',tie([b]+w),v,J('BOUND',val(m[1] or '0',no),row(m[2],no) if m[2] else NONE,place(q[2],no),k=1),k=1))
                     elif l.startswith('expect '): out.append(hope(parse(l[7:],no),l[7:],no))
                     elif m:=re.fullmatch(r'ask\s+(\S+|\(.*?\))(?:\s+with\s+(.+?))?(?:\s+into\s+(.+))?',l):
                         if not(m[2] or m[3]): raise Wrong(f'line {no}: it is written ask DOOR with ROW into ROW, or one of the two')
@@ -373,12 +434,19 @@ def read(text,near=HERE,watch=False,**kw):
                         if m[3] and NAME[L.p[row(m[3],no)].op] in('ARR','LARR') and L.p[row(m[3],no)].c<2: raise Wrong(f'line {no}: an answer needs a row of two cells or more: how many came, then they')
                         out.append(J('ASK',row(m[2],no) if m[2] else NONE,val(m[1],no),row(m[3],no) if m[3] else NONE))
                     elif l=='rest': out.append(J('NOP'))
+                    elif l.startswith('let ') and len(parts(l[4:]))>1:
+                        for x in parts(l[4:]):
+                            if not re.match(rf'({W})\s*(\[|=|$)',x): raise Wrong(f'line {no}: after a comma in `let` stands the next name; put a text of several things together on a line of its own')
+                        ls[i:i]=[(no,ind,'let '+x) for x in parts(l[4:])]; continue
                     elif m:=re.fullmatch(rf'let\s+({W})(?:\[([^\]]+)\])?(?:\s*=\s*(.+))?',l):
                         new(m[1],no,loc); n=fold(m[2],no) if m[2] else None
-                        if (n is not None and n<1) or (n and m[3]) or top[0]+(n or 1)>256: raise Wrong(f'line {no}: a piece may have 256 cells of its own; a row of them is born 0')
-                        v=val(m[3] or '0',no); a=top[0]; top[0]+=n or 1; loc[m[1]]=(a,n,False)
+                        if (n is not None and n<1) or top[0]+(n or 1)>256: raise Wrong(f'line {no}: a piece may have 256 cells of its own')
+                        v=val(m[3] or '0',no) if not n else 0; some=(m[3] or '').split() if n and re.fullmatch(r'-?\w+(\s+-?\w+)+',m[3] or '') else []
+                        if some and len(some)!=n: raise Wrong(f'line {no}: {len(some)} numbers for {n} cells')
+                        a=top[0]; top[0]+=n or 1; loc[m[1]]=(a,n,False)
                         if n: 
-                            for q in range(n): out.append(J('SET',J('LOC',a+q),J('NUM',0)))
+                            for q in range(n): out.append(J('SET',J('LOC',a+q),J('NUM',fold(some[q],no) if some else 0)))
+                            if m[3] and not some: out+=build(m[1],m[3],no,True)
                         else: out.append(J('SET',J('LOC',a),v))
                     elif (m:=re.fullmatch(r'hear\s+(.*)',l)) and ' from ' not in l: out.append(J('ASK',NONE,J('NUM',NUMS['TALK']),row(m[1],no)))
                     elif m:=re.fullmatch(r'hear\s+(.*)\s+from\s+(.*)',l): out.append(J('HEAR',place(m[1],no),val(m[2],no)))
@@ -404,9 +472,11 @@ def read(text,near=HERE,watch=False,**kw):
                     elif m:=re.fullmatch(r'(.*?)\s*<->\s*(.*)',l): out.append(J('SWAP',place(m[1],no),place(m[2],no)))
                     elif (m:=re.fullmatch(rf'({W})\s*(?:\((.*)\))?',l)) and m[1] in heads:
                         out.append(call(m[1],m[2] or '',no))
-                    elif (m:=gives(l)) and m[2]=='=' and (q:=re.fullmatch(rf'\s*({W})\s*\((.*)\)\s*',m[3])) and q[1] in heads and isinstance(parse(m[3],no),ast.Call):
+                    elif (m:=gives(l)) and m[2]=='=' and (q:=re.fullmatch(rf'\s*({W})\s*\((.*)\)\s*',m[3])) and q[1] in heads and isinstance(bare(m[3],no),ast.Call):
                         if not heads[q[1]][1] or not heads[q[1]][1][-1][1]: raise Wrong(f'line {no}: {q[1]} has no place (&) last, so it gives no answer')
                         mine(parse(m[1],no),no); out.append(call(q[1],(q[2]+', ' if q[2].strip() else '')+m[1].strip(),no))
+                    elif (m:=gives(l)) and m[2] in('=','+=') and re.fullmatch(W,m[1].strip()) and (loc.get(m[1].strip()) or where.get(m[1].strip()) or (0,0))[1]:
+                        mine(bare(m[1],no),no); out+=build(m[1].strip(),m[3],no,m[2]=='=')
                     elif m:=gives(l):
                         out+=inside(m[1],no); t,o=place(m[1],no),m[2]; v=val(m[3],no); out.append(J({'+=':'INC','-=':'DEC','^=':'MIX'}[o],t,v) if o in('+=','-=','^=') else J('SET',t,v if o=='=' else J({'*=':'MUL','//=':'DIV','%=':'MOD','>>=':'SHR','<<=':'SHL','&=':'AND','|=':'OR'}[o],t,v)))
                     else: raise Wrong(f'line {no}: I do not know what this does: {l}')
@@ -414,19 +484,20 @@ def read(text,near=HERE,watch=False,**kw):
                     errs.append(str(w) if str(w).startswith('line ') else f'line {no}: {w}')
                     while i<len(ls) and (ls[i][1]>ind or (ls[i][1]==ind and re.match(r'(else:|elif |keep if |bring )',ls[i][2]))): i+=1
                     out.append(J('NOP'))
+                out[before:before]=mine_; total|=acc
+                if acc and not one and i<len(ls) and ls[i][1]==ind: z,i,f=block(i,ind); total|=f; out.append(J('IF',free(acc),z,J('NOP'))); break
             if i<len(ls) and ls[i][1]>ind:
                 errs.append(f'line {ls[i][0]}: it stands too far in')
                 while i<len(ls) and ls[i][1]>ind: i+=1
-            def tie(v): return v[0] if len(v)==1 else J('THEN',tie(v[:len(v)//2]),tie(v[len(v)//2:]))       # halved, so that a long piece does not lie deep
-            return tie(out),i
-        n,i=block(0,ls[0][1])
+            return tie(out or [J('NOP')]),i,total
+        n,i,_=block(0,ls[0][1])
         if i<len(ls): raise Wrong(f'line {ls[i][0]}: it stands too far out')
         L.names[h]=n
-        assert errs or top[0]==wants[h],(h,top[0],wants[h])
         if top[0]: L.own[h]=(args,top[0])
         if h in slots: L.m[slots[h]]=n
     if errs: w=Wrong('\n'.join(dict.fromkeys(errs))); w.all=list(dict.fromkeys(errs)); raise w
-    L.main='live' if 'live' in L.names else order[-1]; return L
+    if short[0]: return read(raw_,near,watch,_wants={h:(L.own[h][1] if h in L.own else 0) for h in order},**kw)
+    L.shelf.born=L.shelf.n; L.main='live' if 'live' in L.names else order[-1]; return L
 # ---------------------------------------------------------------- pieces -> text
 def show(L,n,indent=1):
     own={v:k for k,v in L.names.items() if v!=n}; cells={a+i:(k if c is None else f'{k}[{i}]') for k,(a,c) in L.where.items() for i in range(c or 1)}; rows={(a,c):k for k,(a,c) in L.where.items()}; rows|={(a,c):'"'+''.join({10:'\\n',9:'\\t',34:'\\"',92:'\\\\'}.get(x,chr(x)) for x in L.m[a+1:a+c])+'"' for k,(a,c) in L.where.items() if re.fullmatch(r'_s\d+_',k)}; slot={v:k for k,v in L.slot.items()}; SIGN=dict(ADD='+',SUB='-',MUL='*',DIV='//',MOD='%',SHL='<<',SHR='>>',AND='&',OR='|',XOR='^',LT='<',LE='<=',EQ='==',NE='!=')

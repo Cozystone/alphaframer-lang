@@ -9,11 +9,11 @@
      To IMAGINE (TRY with k 1) leaves nothing behind but one number: everything done in it is undone, and the answer is put where it was wanted; the lowest number there is if it came to nothing */
 #include <stdint.h>
 enum { NUM,CELL,AT,LOC,LAT,REF,ADR,TICKS, ADD,SUB,MUL,DIV,MOD,SHL,SHR,AND,OR,XOR,MIN,MAX,LT,LE,EQ,NE,    /* values */
-       ARR,LARR,RREF, ARG,BOUND,                                                                          /* rows of cells; what a CALL hands over; the limits of a TRY */
+       ARR,LARR,RREF, ARG,BOUND, GONE=31,                                                                          /* rows of cells; what a CALL hands over; the limits of a TRY */
        INC=32,DEC,MIX,SET,SWAP,THEN,AGAIN,IF,TRY,HEAR,SAY,FLOW,GROW,NOP,LOOK,MAKE,DO,CALL,ASK, NOPS };
 #define NONE 0xffffffffu
 typedef struct { uint8_t op,k; uint16_t w; uint32_t a,b,c,sum; } Piece;                   /* w: size of a value, depth of a doing */
-typedef struct { Piece *p; uint32_t n,cap,*tab,mask,cells; } Shelf;                       /* cells: how many can be named for good; those of the run above them are for calls */
+typedef struct { Piece *p; uint32_t n,cap,*tab,mask,cells,born,holes,hole,probe,shy; } Shelf;                       /* cells: how many can be named for good; those of the run above them are for calls */
 typedef struct { uint64_t mark; uint32_t node,k; uint8_t back,ph,run,pad; uint32_t pad2; } Frame;
 typedef struct Run Run;
 typedef int (*Hard)(Run*,int64_t*left,uint64_t tlim);
@@ -27,6 +27,7 @@ int  af_born(Run*,int32_t*m,uint32_t cells,uint32_t named,Frame*,uint32_t stcap,
 int  af_sound(const Run*,const Shelf*);                                                   /* after waking: can this run be trusted not to go astray? */
 int  af_start(Run*,const Shelf*,uint32_t node);                                           /* 1 if begun; only when nothing is going */
 int  af_undo(Run*,const Shelf*);                                                          /* begin to undo: what is half done, or else the last thing done; again for the one before.  0: cannot, and nothing was touched */
+uint32_t af_melt(Run*,Shelf*);                                                            /* lets go of every piece above the first `born` that no cell, no piece and nothing going on can still reach; what went before can then no longer be undone.  MAKE does it when the shelf is full */
 int  af_go(Run*,Shelf*,int64_t ticks);                                                    /* 1 still going, 0 done */
 int32_t af_value(const Run*,const Shelf*,uint32_t node);
 #define AF_MARGIN 300     /* no single step notes more words than this */

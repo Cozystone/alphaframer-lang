@@ -1,0 +1,33 @@
+# A life that goes on making pieces far beyond what its shelf holds, and keeps the best.
+cell five[5]
+cell p
+cell best
+cell most
+cell x
+cell failed
+name MAKES = 200000
+
+to live:
+    let seed = 7, here
+    five[0] = CELL
+    five[2] = at(x)
+    five[3] = 0
+    make here of five
+    each i below MAKES:
+        seed = (seed * 1103 + 12345) % 1000003
+        five[0] = NUM
+        five[2] = seed
+        make p of five
+        five[0] = SET
+        five[3] = p
+        five[2] = here
+        make p of five
+        failed += p < 0
+        x = 0
+        do p
+        if x > most:
+            most = x
+            best = p
+    x = 0
+    do best
+    expect x == most and most > 999000 and failed == 0

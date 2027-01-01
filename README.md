@@ -1,6 +1,6 @@
 # Alphaframer
 
-The language ATANOR is made of. v0.4, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
+The language ATANOR is made of. v0.5, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
 
 Languages so far are written by people, for people, for a program that is started and ends. Alphaframer is for something that goes on living and learning.
 
@@ -69,10 +69,10 @@ clang -O2 core/alphaframer.c tests/fuzz.c -o fuzz && ./fuzz 1 300
 
 - No GPU, one thread. Hardening needs a C compiler, which a phone has not: there only the slower form runs. Built for ARM, never run on one.
 - The doors are written in Python, so a life needs Python beside it. Sound, camera and a true window are missing; the screen is a web page.
-- No records, no fractions but by hand (`num`), no `and then`, no `break`. A piece has at most 256 cells of its own.
+- No records, no fractions but by hand (`num`), no `and then`. A piece has at most 256 cells of its own.
 - Lives talk through a shared folder, not yet from machine to machine.
-- A full shelf makes no more pieces: nothing melts away yet. Undoing does not take pieces off it.
-- For files, texts and web pages Python is shorter and, on texts, faster. A first user with nothing but LANGUAGE.md wrote five programs (v0.3): all right in the end, two to six times as long as in Python.
+- A full shelf lets go of every made piece that nothing holds any more; what went before that moment can then no longer be undone. Which piece is worth keeping the language does not know: what a cell holds stays. Pieces written by hand never melt. (Known elsewhere as mark and sweep.)
+- For files, texts and web pages Python is shorter and, on texts, faster. A first user with nothing but LANGUAGE.md wrote five programs (v0.3): all right in the end, two to six times as long as in Python. Since then `give`, `leave`, answers within reckonings, and texts put together in one line came in. Four programs written again by the language's own maker (`bench/short`): csv 1673 letters before, 754 now, Python 429; expr 1079 letters before, 805 now, Python 737; life 996 letters before, 476 now, Python 380; path 924 letters before, 542 now, Python 351. A new user has not tried it yet.
 - The seam is only as good as the world behind it: the same bits on two machines do not make a made world the real one, and no limit in a language keeps a robot from falling.
 - Cells, names and the number of links are settled at birth.
 - Undoing computation (Janus), learning undone in fixed point (Maclaurin 2015), pieces known by content (Unison), a run recorded and played again (rr, Elm), acting on what was imagined (model-predictive control), lives kept whole (Smalltalk) and fuel (WebAssembly runtimes) were there before us. What is ours is having them as one, with learning and seeing itself inside.

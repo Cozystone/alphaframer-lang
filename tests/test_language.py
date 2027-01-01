@@ -24,7 +24,7 @@ check('membrane: an endless try comes back',after_try('while 1:|    x += 1',head
 L=read('cell r\nto fact(n, &out):\n    let below\n    if n < 2:\n        out = 1\n    else:\n        fact(n - 1, below)\n        out = n * below\nto live:\n    fact(10, r)\n'); L.do('live'); check('a piece that calls itself',L['r']==3628800)
 L=read('cell a[3] = 1 2 3\ncell b[3] = 10 20 30\ncell s\ncell t\nto total(&r[3], &out):\n    let i\n    out = 0\n    while i < 3:\n        out += r[i]\n        i += 1\nto live:\n    total(a, s)\n    total(b, t)\n'); L.do('live'); check('one skill, two places',(L['s'],L['t'])==(6,60))
 L=read('cell x = 5\ncell y\ncell z\nto live:\n    if 0 < x < 3:\n        y = 1\n    z = min(3, 2, 1) + (x == 5 and not y) * 10\n'); L.do('live'); check('chained comparing, many to min, and / not',(L['y'],L['z'])==(0,11))
-bad=['x = y / 2','x = 1.5','x = 4294967297','x = zz','foo x','x = (','if x:','live(3)','x = a[9]','keep if 3','x = a','a[0][1] = 2','let min','hear 3 from 0','flow a += a * a >> 3','x = y if x else 2','while x','try:']; n=0
+bad=['x = y / 2','x = 1.5','x = 4294967297','x = zz','foo x','x = (','if x:','live(3)','x = a[9]','keep if 3','x = a','a[0][1] = 2','let min','hear 3 from 0','flow a += a * a >> 3','x = y if x','while x','try:']; n=0
 for b in bad:
     try: read(f'cell x\ncell y\ncell a[3]\nto live:\n    {b}\n')
     except Wrong as w: n+=str(w).startswith('line 5: ')
@@ -40,6 +40,7 @@ q=os.path.join(tmp,'r.life'); L=read('cell x\nto live:\n    x += 1\n'); L.do('li
 T='cell W\ncell e = 3\ncell x = 1\nto live:\n    each i below 64000:\n        grow W += e * x >> 8%s\n'; A,B=read(T%''),read(T%' by chance'); A.do('live'); B.do('live'); w=B['W']; check('small learning: lost by rounding, kept by chance (750 is right), and taken back',A['W']==0 and abs(w-750)<100 and B.undo() and B['W']==0,f'{w}')
 text=src('shop.af'); tape=['30','250','100']; L=read(text); L.doors=doors.Doors(line=lambda: tape.pop(0) if tape else None); Past(os.path.join(tmp,'past'),L); L.do('live'); n1,n2,w1=relive(read(text),os.path.join(tmp,'past')); m1,m2,w2=relive(read(text.replace('n > 100','n >= 100')),os.path.join(tmp,'past')); check('the past lived again: the same, and where a mended text parts from it',w1 is None and n1==n2 and w2[2][:3]==['say',doors.NUMBER,100] and w2[3][:3]==['say',doors.NUMBER,90])
 L=read('cell big\nto live:\n    each i below 50:\n        imagine 100 ticks:\n            big = i * i\n        bring big - i into big\n'); L.do('live'); w=L['big']; check('imagining leaves one answer and can be undone',w==49*48 and L.undo() and L['big']==0)
+L=read(open(os.path.join(here,'melt.af')).read(),cap=600); said=[]; L.mouth=lambda p,v: said.append(v); L.do('live'); n=L.shelf.n; L.save(q); M=Life.wake(q); check('400,000 pieces made on a shelf of 600: what nobody reaches melts, the best one stays; a shelf with holes wakes again',not said and not L.r.slips and n<=600 and M.shelf.holes==L.shelf.holes and M.shelf.born==L.shelf.born,f'{n} on the shelf, {L.shelf.holes} holes')
 d=bytearray(open(p,'rb').read()); worst=0
 for z in range(300):
     q=bytearray(d); i=random.randrange(12,len(q)); q[i]^=1<<random.randrange(8); q[8:12]=struct.pack('<I',zlib.crc32(bytes(q[12:]))); open(p,'wb').write(q)

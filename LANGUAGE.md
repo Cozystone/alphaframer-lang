@@ -18,13 +18,17 @@ A piece may use pieces further down, and itself. A piece's own names go before t
 
 ## Inside a piece
 ```
-let i                          # a cell of its own, born 0 each time; also `let v = x + 1`, `let buf[20]` (at most 256 in all)
+let i, v = x + 1, buf[20]      # cells of its own, born 0 each time (at most 256 in all); also `let dx[4] = 1 -1 0 0`
 x = 3      x += 1      x *= 2  # also -= ^= //= %= <<= >>= &= |=
 a <-> b                        # change places
-x = add(2, 3)                  # the last & of a piece takes the answer; on a line of its own, not within a reckoning
-add(2, 3, x)                   # the same
+give x + 1                     # the piece ends here, and this is its answer; `give` alone only ends it
+x = add(2, 3) * 2              # an answer may be used anywhere. Without `give`, the last & of a piece is its answer: add(2, 3, x) does the same as x = add(2, 3)
+x = 1 if y else 2              # one of two
+row = 0                        # one number fills a row; `row = other` copies a row as long
+t = "n is ", x, ", ", u        # anything else makes a text out of texts and numbers (use "text"); `t += "!", x` adds to it. A number alone as a text: `t = "", x`
 if x > 3 and y:                elif ...:               else:
-while x < 9:                   each i below n:         # i is the piece's own: 0 to n-1
+while x < 9:                   each i below n:         # i is the piece's own: 0 to n-1; also `each i from 2 below n:`
+leave                          # out of the nearest loop
 rest                           # do nothing
 expect x == 5                  # says so if not, with both sides
 imagine 500 ticks:             # the limit may be left out
@@ -36,7 +40,7 @@ keep if x > 0                  # if not, or if it took too long, wrote outside t
 ```
 Values: `+ - * // % << >> & | ^`, `< <= > >= == !=` (also `0 < x < 3`), `and or not`, `min max abs`, `len(row)`, `at(place)` its address, `ticks`, `'a'` a letter's number, `0xff8800`. Numbers wrap round. Division rounds down; by 0 it gives 0. There is no `and then`: both sides are always reckoned. That is harmless: an index outside its row wraps round and never fails. So a wrong index is not noticed by itself; `test`, and `run --watch`, tell when a row is WRITTEN on outside itself.
 A part of a row, where a row of any length is wanted: `row[FROM:HOW MANY]`. It is cut to what there is.
-There is no `break` and no `return`: put the condition into the `while`.
+So also with pieces used as values: in `a and f(x)`, `f` is lived whatever `a` is; in `1 if a else f(x)` too. Put an `if` around what must not happen, or what would call itself without end.
 
 ## The world
 ```
@@ -62,9 +66,9 @@ Only CLOCK, CHANCE and the keyboard are open by themselves. The one who runs a l
 
 ## Libraries
 `use "text"` is the library's; `use "./text"` is a file of yours beside this one. In a text `t[1]` is the first letter, but the pieces count places from 0: `text_part(t, "maze", 1, 2)` gives `az`, `text_find("maze", "z", 0)` gives 2, -1 if it is not there. What does not fit is cut, and an `expect` says so; only `text_part` cuts silently.
-- text: `text_copy(t, more)` `text_add(t, more)` `text_letter(t, c)` `text_add_number(t, n)` `text_clear(t)` `text_part(t, source, start, many)` `yes = text_same(a, b)` `spot = text_find(t, what, start)` `n = text_number(t)` (0 if there is none: ask `yes = text_is_number(t)` first) `text_line(t, which, out)` `text_field(t, which, ',', out)` (0 the first; out[0] is -1 if there is none) `yes = text_begins(t, what)` `text_add_safe(t, more)` for web pages
+- text: `text_copy(t, more)` `text_add(t, more)` `text_letter(t, c)` `text_add_number(t, n)` `text_clear(t)` `text_part(t, source, start, many)` `yes = text_same(a, b)` `spot = text_find(t, what, start)` `n = text_number(t)` (0 if there is none: ask `yes = text_is_number(t)` first) `text_line(t, which, out)` `text_field(t, which, ',', out)` (0 the first; out[0], and the answer, is -1 if there is none) `yes = text_begins(t, what)` `text_add_safe(t, more)` for web pages
 - web: `web_field(asked, "name", out, room)` what a form sent, as it was written; out[0] is -1 if it is not there. `web_plain(t, coded)`
-- num: `v = root(n)` `v = times(a, b)` (fractions of 4096, `ONE`) `v = random(seed, below)` `sort(row)` `ok = table_put(tab, key, value)` `v = table_get(tab, key, otherwise)`; a table is a row, three cells for each thing
+- num: `v = root(n)` `v = times(a, b)` (fractions of 4096, `ONE`) `v = random(seed, below)` `sort(row)` `sort_by(order, key)` (order[0] is where the smallest key stands) `yes = same(a, b)` `ok = table_put(tab, key, value)` `v = table_get(tab, key, otherwise)`; a table is a row, three cells for each thing
 - draw: `picture(p, wide, high, colour)` `box(p, x, y, w, h, colour)` `disc(p, x, y, r, colour)` `stroke(p, x1, y1, x2, y2, wide, colour)` `write(p, x, y, size, colour, text)`, then `ask SCREEN with p`
 - share: `n = share_write(piece, out)` a skill as numbers, `p = share_read(numbers)` joined again in another life
 
@@ -73,7 +77,7 @@ Only CLOCK, CHANCE and the keyboard are open by themselves. The one who runs a l
 flow y += W * x >> 12          # y[j] += (sum of W[j,z] * x[z]) >> 12, rounded; W' * x the other way round
 grow W += e * x >> 16          # W[j,z] += e[j] * x[z] >> 16; with `by chance` after it, what is less than a half is not lost in the long run
 look k at p part 0             # a part of piece p: 0 its kind, 1 k, 3 4 5 its a b c
-make p of five                 # the piece joined from five cells: kind k a b c; -1 if that cannot be
+make p of five                 # the piece joined from five cells: kind k a b c; -1 if that cannot be. When the shelf is full, made pieces that no cell, no piece and nothing going on holds melt away; what went before that cannot be undone. Keep in a cell what is to stay
 do p       do p with a, at(b)  # live it
 ```
 

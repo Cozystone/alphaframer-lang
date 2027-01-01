@@ -1,0 +1,28 @@
+# Conway's Life on a 64x64 torus
+use "num"
+name N = 64
+cell now[4096]
+cell then[4096]
+
+to step:
+    let n
+    each y below N:
+        each x below N:
+            n = 0 - now[y * N + x]
+            each k below 9:
+                n += now[(y + k // 3 - 1) % N * N + (x + k % 3 - 1) % N]
+            then[y * N + x] = n == 3 or n == 2 and now[y * N + x]
+    now = then
+
+to glider(&g[], x, y):
+    let dx[5] = 1 2 0 1 2, dy[5] = 0 1 2 2 2
+    g = 0
+    each i below 5:
+        g[(y + dy[i]) * N + x + dx[i]] = 1
+
+to live:
+    glider(now, 10, 10)
+    each g below 256:
+        step()
+    glider(then, 10, 10)
+    say "back where it was: ", same(now, then)

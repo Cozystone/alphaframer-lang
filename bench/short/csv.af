@@ -1,0 +1,35 @@
+# name,number lines -> sum, mean, largest, names by number
+use "text"
+use "num"
+cell file[8000]
+cell out[8000]
+cell line[100]
+cell key[200] = 1000000000         # what is not there sorts last
+cell order[200]
+
+to read_line(which, &who[], &n):
+    let value[12]
+    text_line(file, which, line)
+    text_field(line, 0, ',', who)
+    text_field(line, 1, ',', value)
+    n = text_number(value)
+    give who[0] > 0 and text_is_number(value) and text_field(line, 2, ',', value) < 0
+
+to live:
+    let who[40], n, count, sum, most
+    ask READ with "people.csv" into file
+    each i from 0 below 200:
+        if text_line(file, i, line) < 0:
+            leave
+        if read_line(i, who, n):
+            key[i] = n
+            sum += n
+            most = max(most, n)
+            count += 1
+    sort_by(order, key)
+    out = "report.txt\nsum ", sum, "\nmean ", sum // count, "\nlargest ", most, "\n"
+    each i below count:
+        read_line(order[i], who, n)
+        out += who, "\n"
+    ask WRITE with out into file
+    say count, " good"
