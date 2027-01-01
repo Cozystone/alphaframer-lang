@@ -1,0 +1,53 @@
+# A small mind that learns "one or the other, but not both", written in nothing but Alphaframer.
+# Whole numbers only: 4096 stands for one.  Learning is an ordinary doing here, so it can be undone to the last bit.
+cell seen[8] = 0 0  0 4096  4096 0  4096 4096
+cell want[4] = 0 4096 4096 0
+cell x[3] = 0 0 4096
+cell W[36] = -948 -1532 41 -1083 2010 1634 1820 1061 -329 -1280 1948 -1816 1145 1497 -2031 1600 133 -174 -1211 552 -1798 -1866 -1840 -1973 1074 -274 1409 -1811 -232 1539 2013 -139 783 -157 -256 1717
+cell V[12] = 325 -1872 1361 -1229 -526 380 -1058 677 1409 -493 437 279
+cell h[12]
+cell g[12]
+cell y[1]
+cell e[1]
+cell eh[12]
+cell i
+cell n
+cell wrong
+cell days
+
+to clear:
+    y[0] = 0
+    i = 0
+    while i < 12:
+        h[i] = 0
+        eh[i] = 0
+        i += 1
+
+to guess:
+    clear
+    x[0] = seen[n * 2]
+    x[1] = seen[n * 2 + 1]
+    flow h += W * x >> 12
+    i = 0
+    while i < 12:
+        g[i] = max(0, h[i])
+        i += 1
+    flow y += V * g >> 12
+
+to mend:
+    e[0] = want[n] - y[0]
+    flow eh += V' * e >> 12
+    i = 0
+    while i < 12:
+        if h[i] < 0:
+            eh[i] = 0
+        i += 1
+    grow V += e * g >> 16
+    grow W += eh * x >> 16
+
+to live:
+    while days < 3000:
+        n = days % 4
+        guess
+        mend
+        days += 1

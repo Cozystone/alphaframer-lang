@@ -1,0 +1,7 @@
+*.exe
+*.dll
+*.so
+*.pdb
+*.life
+*.new
+__pycache__/

@@ -1,0 +1,32 @@
+# It looks at one of its own pieces, makes a new one out of it, and lives by what it made.
+cell x
+cell kind
+cell part
+cell new
+cell plan[5]
+cell tries
+cell right
+
+to step_up:
+    x += 3
+
+to watch:
+    look kind at step_up part 0
+    look part at step_up part 4
+
+to double_it:
+    plan[0] = 37
+    plan[1] = 0
+    plan[2] = step_up
+    plan[3] = step_up
+    plan[4] = 0
+    make new of plan
+
+to live:
+    watch
+    double_it
+    do new
+    do new
+    try:
+        do new
+    keep if x < 15
