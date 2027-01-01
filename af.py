@@ -306,7 +306,11 @@ def read(text,near=HERE,watch=False,**kw):
             if not m or not(m[1] in loc or m[1] in where): raise Wrong(f'line {no}: `{t.strip()}` is no row; a row is NAME, or NAME[FROM:HOW MANY]')
             name=m[1]; a,n=(loc[name][0],loc[name][1]) if name in loc else where[name]; ref=loc[name][2] if name in loc else None; n=n or 1
             if m[2]:
-                k=int(m[3]); b=J('ADD',J('LOC',a) if ref else J('ADR',J('LOC' if ref is not None else 'CELL',a)),val(m[2],no))
+                k=int(m[3]); f=x.slice.lower
+                if not ref and isinstance(f,ast.Constant) and type(f.value) is int:       # a part that always lies in the same place is a row like any other, and as fast
+                    if not k or f.value+k>n: raise Wrong(f'line {no}: {name} has {n} cells')
+                    return J('LARR' if ref is not None else 'ARR',a+f.value,0,k)
+                b=J('ADD',J('LOC',a) if ref else J('ADR',J('LOC' if ref is not None else 'CELL',a)),val(m[2],no))
                 if k>n or not k: raise Wrong(f'line {no}: {name} has {n} cells')
                 return J('RREF',b,0,k)
             return J('RREF',J('LOC',a),0,n) if ref else J('LARR' if ref is not None else 'ARR',a,0,n)
