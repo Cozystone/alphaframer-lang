@@ -11,7 +11,7 @@ L=live(T+'ask READ with "a.txt" into t',allow=['READ'],root=D+'/in'); check('a f
 for p in('../secret','/etc/passwd','C:/Windows/win.ini','..'): check('outside the folder: '+p,live(T+f'ask READ with "{p}" into t',allow=['READ'],root=D+'/in')['t'][0]==-1)
 check('not written outside',live(T+'ask WRITE with "../x\\nno" into t',allow=['WRITE'],root=D+'/in')['t'][0]==-1 and not os.path.exists(D+'/x'))
 live(T+'ask WRITE with "b.txt\\n한글" into t',allow=['WRITE'],root=D+'/in'); check('written',open(D+'/in/b.txt',encoding='utf8').read()=='한글')
-check('cut to the room there is',live('cell t[3]\nto live:\n    ask READ with "a.txt" into t\n',allow=['READ'],root=D+'/in')['t']==[2,0xac00,0xb098])
+check('more than there is room for: the beginning, and it is said',live('cell t[3]\nto live:\n    ask READ with "a.txt" into t\n',allow=['READ'],root=D+'/in')['t']==[-3,0xac00,0xb098])
 for u in('file:///etc/passwd','ftp://x','nonsense'): check('no such net: '+u,live(T+f'ask FETCH with "{u}" into t',allow=['FETCH'])['t'][0]==-1)
 check('only the hosts that were named',live(T+'ask FETCH with "http://127.0.0.1:1/" into t',allow=['FETCH'],hosts=['example.org'])['t'][0]==-1)
 check('inside a try nothing is asked',live('cell x\ncell t[9]\nto live:\n    try:\n        x = 1\n        ask CLOCK into t\n    keep if 1\n')['x']==0)

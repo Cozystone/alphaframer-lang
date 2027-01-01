@@ -1,11 +1,11 @@
 """The doors of a life to the world.  A question goes out as a row of numbers, an answer comes back as one: first how many, then they.
-A text is such a row too: how many letters, then the letters.  Answers below 0: -1 it did not work, -2 the door is shut.
+A text is such a row too: how many letters, then the letters.  Answers below 0: -1 it did not work, -2 the door is shut, -3 there was more than the row can hold (the row is full of the beginning).
 Only TALK, CLOCK and CHANCE stand open by themselves.  The rest is opened by whoever runs the life, never by the life."""
 import json,os,secrets,sys,threading,time,urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit
-EXPECT,NUMBER,LETTER=-1,-2,-3
+EXPECT,NUMBER,LETTER,SIDE=-1,-2,-3,-4; WHOLE={'TALK','READ','LIST','FETCH','SERVE','MAIL'}
 DOORS=dict(TALK=1,READ=2,WRITE=3,LIST=4,CLOCK=5,CHANCE=6,FETCH=7,SERVE=8,REPLY=9,SCREEN=10,TOUCH=11,POST=12,MAIL=13,BODY=14); WHICH={v:k for k,v in DOORS.items()}
 OPEN={'TALK','CLOCK','CHANCE'}; BIG=1<<24
 def letters(q): n=q[0] if q else 0; return ''.join(chr(c) if 0<=c<0x110000 and not 0xd800<=c<0xe000 else '\ufffd' for c in q[1:1+max(0,n)])
@@ -29,7 +29,7 @@ class Doors:
         if v is None: return -1
         n=min(len(v),na)
         for i in range(n): a[i]=((int(v[i])+2**31)&0xffffffff)-2**31
-        return n
+        return -3 if k in WHOLE and len(v)>na>0 else n
     # ---- people
     def _TALK(s,q,na):
         if q: s.write(letters(q)); return []
@@ -45,13 +45,13 @@ class Doors:
     def _READ(s,q,na):      # PATH, or PATH newline FROM
         p,_,at=letters(q).partition('\n'); f=s.path(p)
         if os.path.getsize(f)>BIG: return None
-        return numbers(open(f,encoding='utf8',errors='replace',newline='').read()[int(at or 0):][:na])
+        return numbers(open(f,encoding='utf8',errors='replace',newline='').read()[int(at or 0):][:na+1])
     def _WRITE(s,q,na):     # PATH newline WHAT; written whole or not at all
         p,_,t=letters(q).partition('\n'); f=s.path(p)
         if f==s.root: return None
         with open(f+'.new','w',encoding='utf8',newline='') as o: o.write(t)
         os.replace(f+'.new',f); return [1]
-    def _LIST(s,q,na): return numbers('\n'.join(sorted(os.listdir(s.path(letters(q)))))[:na])
+    def _LIST(s,q,na): return numbers('\n'.join(sorted(os.listdir(s.path(letters(q)))))[:na+1])
     # ---- the net
     def _FETCH(s,q,na):
         u=letters(q); p=urlsplit(u)
@@ -61,7 +61,7 @@ class Doors:
             def redirect_request(r,req,fp,code,msg,h,new):
                 if keep and urlsplit(new).hostname not in keep: return None
                 return super().redirect_request(req,fp,code,msg,h,new)
-        with urllib.request.build_opener(Stay).open(urllib.request.Request(u,headers={'User-Agent':'alphaframer'}),timeout=20) as r: return numbers(r.read(BIG).decode('utf8','replace')[:na])
+        with urllib.request.build_opener(Stay).open(urllib.request.Request(u,headers={'User-Agent':'alphaframer'}),timeout=20) as r: return numbers(r.read(BIG).decode('utf8','replace')[:na+1])
     def open_web(s):
         if s.web: return
         D=s
@@ -89,7 +89,9 @@ class Doors:
                 if 'SERVE' not in D.allow: return h.give(404,'text/plain','nothing here')
                 box={'t':f'{h.command} {h.path}\n{body}','e':threading.Event(),'a':None}; D.asked.append(box)
                 if not box['e'].wait(20) or box['a'] is None: return h.give(503,'text/plain','no answer')
-                k,_,t=box['a'].partition('\n'); h.give(200,k if k in('text/html','text/plain','application/json','text/css') else 'text/plain',t)
+                k,_,t=box['a'].partition('\n')
+                if k.startswith('go /') and k[4:5] not in('/','\\') and k.isprintable(): h.send_response(303); h.send_header('Location',k[3:].encode('ascii','ignore').decode()); h.send_header('Content-Length','0'); h.end_headers(); return
+                h.give(200,k if k in('text/html','text/plain','application/json','text/css') else 'text/plain',t)
             do_GET=do_POST=both
         s.web=ThreadingHTTPServer(('127.0.0.1',s.port),H); s.web.daemon_threads=True; s.port=s.web.server_port; threading.Thread(target=s.web.serve_forever,daemon=True).start(); print(f'(open at http://localhost:{s.port}/)',file=sys.stderr,flush=True)
     def _SERVE(s,q,na):     # the next request: GET /PATH newline WHAT WAS SENT; nothing came within a fifth of a second: -1
@@ -99,7 +101,7 @@ class Doors:
             time.sleep(.005)
         if s.now: s.now['e'].set()
         s.now=s.asked.popleft(); return numbers(s.now['t'])
-    def _REPLY(s,q,na):     # text/html newline THE PAGE
+    def _REPLY(s,q,na):     # text/html newline THE PAGE, or: go /PATH
         if not s.now: return None
         s.now['a']=letters(q); s.now['e'].set(); s.now=None; return [1]
     # ---- a screen: a web page on this machine.  The row: how many numbers, then marks one after another (see PAGE)

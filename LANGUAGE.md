@@ -26,20 +26,23 @@ add(2, 3, x)                   # the same
 if x > 3 and y:                elif ...:               else:
 while x < 9:                   each i below n:         # i is the piece's own: 0 to n-1
 rest                           # do nothing
-expect x == 5                  # says so if not
+expect x == 5                  # says so if not, with both sides
+imagine 500 ticks:             # the limit may be left out
+    ...
+bring score into x             # everything in it is undone, whatever it touched; only this one number comes out (-2147483648 if it took too long)
 try 500 ticks within row:      # both limits may be left out
     ...
 keep if x > 0                  # if not, or if it took too long, wrote outside the row, or spoke: nothing of it remains
 ```
-Values: `+ - * // % << >> & | ^`, `< <= > >= == !=` (also `0 < x < 3`), `and or not`, `min max abs`, `len(row)`, `at(place)` its address, `ticks`, `'a'` a letter's number, `0xff8800`. Numbers wrap round. Division rounds down; by 0 it gives 0. There is no `and then`: both sides are always reckoned. That is harmless: an index outside its row wraps round and never fails.
+Values: `+ - * // % << >> & | ^`, `< <= > >= == !=` (also `0 < x < 3`), `and or not`, `min max abs`, `len(row)`, `at(place)` its address, `ticks`, `'a'` a letter's number, `0xff8800`. Numbers wrap round. Division rounds down; by 0 it gives 0. There is no `and then`: both sides are always reckoned. That is harmless: an index outside its row wraps round and never fails. So a wrong index is not noticed by itself; `test`, and `run --watch`, tell when a row is WRITTEN on outside itself.
 A part of a row, where a row of any length is wanted: `row[FROM:HOW MANY]`. It is cut to what there is.
 There is no `break` and no `return`: put the condition into the `while`.
 
 ## The world
 ```
 say "x is ", x                 # texts and numbers, then a new line
-hear line                      # a line from the one at the keyboard, into a text; line[0] is -1 at the end
-ask READ with "a.txt" into t   # ask DOOR with ROW into ROW; either may be left out. t[0]: how many came, -1 it did not work, -2 the door is shut
+hear line                      # a line from the one at the keyboard, into a text; line[0] is -1 at the end, -3 if it was too long
+ask READ with "a.txt" into t   # ask DOOR with ROW into ROW; either may be left out. t[0]: how many came, -1 it did not work, -2 the door is shut, -3 there was more than t can hold: it is full of the beginning
 ```
 | Door | with | into |
 |---|---|---|
@@ -50,15 +53,17 @@ ask READ with "a.txt" into t   # ask DOOR with ROW into ROW; either may be left 
 | LIST | `FOLDER` | names, one a line |
 | FETCH | an address (http, https) | the page |
 | SERVE | | the next request `GET /path\nWHAT WAS SENT`; -1 if none came within a fifth of a second |
-| REPLY | `text/html\nPAGE` | 1 |
+| REPLY | `text/html\nPAGE`, or `go /PATH` to send on there | 1 |
 | SCREEN | a picture (`use "draw"`) | |
 | TOUCH | | kind, x, y: 1 pressed 2 let go 3 moved 4 key; -1 if nothing |
 | POST, MAIL | `NAME\n` and a message; nothing | 1; `FROM\n` and the message |
 
-Only CLOCK, CHANCE and the keyboard are open by themselves. The one who runs a life opens the rest: `--allow READ,WRITE`. After speaking or asking, what came before cannot be undone. An answer is in a row: the first thing that came is `t[1]`.
+Only CLOCK, CHANCE and the keyboard are open by themselves. The one who runs a life opens the rest: `--allow READ,WRITE`. After speaking or asking, what came before cannot be undone. An answer needs a row of two cells or more: the first thing that came is `t[1]`. Letters are numbered as in Unicode, one cell each.
 
 ## Libraries
-- text: `text_copy(t, more)` `text_add(t, more)` `text_letter(t, c)` `text_add_number(t, n)` `text_clear(t)` `text_part(t, source, start, many)` `yes = text_same(a, b)` `spot = text_find(t, what, start)` `n = text_number(t)` `text_line(t, which, out)` `text_add_safe(t, more)` for web pages
+`use "text"` is the library's; `use "./text"` is a file of yours beside this one. In a text `t[1]` is the first letter, but the pieces count places from 0: `text_part(t, "maze", 1, 2)` gives `az`, `text_find("maze", "z", 0)` gives 2, -1 if it is not there. What does not fit is cut, and an `expect` says so; only `text_part` cuts silently.
+- text: `text_copy(t, more)` `text_add(t, more)` `text_letter(t, c)` `text_add_number(t, n)` `text_clear(t)` `text_part(t, source, start, many)` `yes = text_same(a, b)` `spot = text_find(t, what, start)` `n = text_number(t)` (0 if there is none: ask `yes = text_is_number(t)` first) `text_line(t, which, out)` `text_field(t, which, ',', out)` (0 the first; out[0] is -1 if there is none) `yes = text_begins(t, what)` `text_add_safe(t, more)` for web pages
+- web: `web_field(asked, "name", out, room)` what a form sent, as it was written; out[0] is -1 if it is not there. `web_plain(t, coded)`
 - num: `v = root(n)` `v = times(a, b)` (fractions of 4096, `ONE`) `v = random(seed, below)` `sort(row)` `ok = table_put(tab, key, value)` `v = table_get(tab, key, otherwise)`; a table is a row, three cells for each thing
 - draw: `picture(p, wide, high, colour)` `box(p, x, y, w, h, colour)` `disc(p, x, y, r, colour)` `stroke(p, x1, y1, x2, y2, wide, colour)` `write(p, x, y, size, colour, text)`, then `ask SCREEN with p`
 - share: `n = share_write(piece, out)` a skill as numbers, `p = share_read(numbers)` joined again in another life
@@ -66,11 +71,13 @@ Only CLOCK, CHANCE and the keyboard are open by themselves. The one who runs a l
 ## Learning and seeing oneself
 ```
 flow y += W * x >> 12          # y[j] += (sum of W[j,z] * x[z]) >> 12, rounded; W' * x the other way round
-grow W += e * x >> 16          # W[j,z] += e[j] * x[z] >> 16
+grow W += e * x >> 16          # W[j,z] += e[j] * x[z] >> 16; with `by chance` after it, what is less than a half is not lost in the long run
 look k at p part 0             # a part of piece p: 0 its kind, 1 k, 3 4 5 its a b c
 make p of five                 # the piece joined from five cells: kind k a b c; -1 if that cannot be
 do p       do p with a, at(b)  # live it
 ```
 
 ## Tools
-`af.py check F --json` `af.py test F --json` (wrong: file, line, what) `af.py run F` `back F` `new F` `show F` `cells F`. A life is kept in `F.life` and `run` goes on from there: after changing the text, `new F` first.
+`af.py check F --json` `af.py test F --json` (wrong: file, line, what) `af.py run F` `back F` `new F` `show F` `cells F`. A life is kept in `F.life`, the one before it in `F.life.before`, and `run` goes on from there. After changing the text, `new F` first, or `run F --go-on` to let the old one go on.
+`run F --remember` keeps all it was told and said. Change the text, and `relive F` lives that past again without touching the world, and shows where it would have gone another way.
+`run` takes `--allow DOORS` `--in FOLDER` (files; else beside the text) `--port N` `--hosts A,B` `--ticks N` `--hard` (machine code; needs clang or cc; pays for long reckoning) `--every SECONDS` `--watch`. It ends with 0, 1 if an `expect` was not so, 3 if it had to stop: a call too deep (some 16,000 calls within calls) or to what is no piece.

@@ -1,8 +1,10 @@
 use "text"
 use "num"
 use "draw"
+use "web"
 cell t[40]
 cell u[12]
+cell room[60]
 cell n
 cell s
 cell row[9] = 5 -3 9 0 9 2 -8 7 1
@@ -23,7 +25,7 @@ to test_texts:
     expect n == -1
     n = text_number(t)
     expect n == -120
-    text_copy(u, "much too long for it")
+    text_part(u, "much too long for it", 0, 99)
     expect u[0] == 11
     text_part(u, t, 4, 3)
     n = text_same(u, "and")
@@ -45,7 +47,7 @@ to test_texts:
     expect u[0] == -1
     text_clear(t)
     text_add_safe(t, "<b># & \"")
-    n = text_same(t, "&lt;b># &amp; &quot;")
+    n = text_same(t, "&lt;b&gt;# &amp; &quot;")
     expect n
 
 to test_numbers:
@@ -88,3 +90,20 @@ to test_part:                       # a part of a row stays inside the row
         expect n < 100
     else:
         expect 0
+
+to test_web:
+    web_field("POST /add?a=9\nx=1&note=%EC%9A%B0+50%25%0Ab&a=", "note", t, room)
+    n = text_same(t, "우 50%\nb")
+    expect n
+    web_field("POST /add?a=9\nx=1&note=b&a=", "a", t, room)
+    expect t[0] == 0
+    web_field("POST /add?a=9\nx=1", "a", t, room)
+    expect t[0] == -1
+    n = text_is_number("-12")
+    expect n
+    n = text_is_number("12b")
+    expect not n
+    n = text_begins("ab", "abc")
+    expect not n
+    text_field("a,,c", 2, ',', t)
+    expect t[0] == 1 and t[1] == 'c'

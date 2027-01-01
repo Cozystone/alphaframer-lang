@@ -1,38 +1,13 @@
 # A notebook as a web page, kept in a file.
 #   python af.py run examples/notes.af --allow READ,WRITE,SERVE,REPLY --port 8890
 use "text"
+use "web"
 cell asked[4000]
 cell line[1000]
 cell note[1000]
 cell notes[20000]
 cell page[60000]
 cell out[24000]
-
-to un_web(&t[], &coded[]):          # what a form sends: + is a space, %41 is a letter.  Letters beyond English come as several bytes
-    let i = 1
-    let v
-    let more
-    let h[2]
-    t[0] = 0
-    while i <= coded[0]:
-        v = coded[i]
-        if v == '+':
-            v = ' '
-        elif v == '%' and i + 2 <= coded[0]:
-            each j below 2:
-                h[j] = coded[i + 1 + j] | 32
-                h[j] = h[j] - 48 * (h[j] < 97) - 87 * (h[j] >= 97)
-            v = (h[0] * 16 + h[1]) & 255
-            i += 2
-        if 128 <= v < 192:
-            more = (more << 6) | (v & 63)
-            t[t[0]] = more
-        elif v >= 192:
-            more = v & (31 >> ((v >= 224) + (v >= 240)))
-            text_letter(t, more)
-        else:
-            text_letter(t, v)
-        i += 1
 
 to show_page:
     let n
@@ -49,22 +24,21 @@ to show_page:
 
 to live:
     let yes
-    let many
     ask READ with "notes.txt" into notes
-    if notes[0] < 0:
+    if notes[0] == -1:              # there are none yet
         notes[0] = 0
-    while 1:
+    expect notes[0] >= 0
+    while notes[0] >= 0:
         ask SERVE into asked
-        if asked[0] >= 0:
-            yes = text_find(asked, "POST /add", 0)
-            if yes == 0:
-                text_line(asked, 1, line)
-                many = line[0] - 5
-                text_part(note, line, 5, many)
-                un_web(line, note)
+        yes = text_begins(asked, "POST /add")
+        if yes:
+            web_field(asked, "note", line, note)
+            if line[0] > 0:
                 text_add(notes, line)
                 text_letter(notes, '\n')
                 text_copy(out, "notes.txt\n")
                 text_add(out, notes)
                 ask WRITE with out
+            ask REPLY with "go /"
+        elif asked[0] > 0:
             show_page

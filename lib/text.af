@@ -1,15 +1,18 @@
-# Texts.  A text is a row: how many letters, then the letters.  What does not fit is cut off.
+# Texts.  A text is a row: how many letters, then the letters: t[1] is the first.  Pieces here that take or give a place in a text count from 0.
+# What does not fit is cut off, and it is said; only text_part cuts without a word, for that is its work.
 
 to text_clear(&t[]):
     t[0] = 0
 
 to text_letter(&t[], c):            # one letter more
+    expect t[0] + 1 < len(t)
     if t[0] + 1 < len(t):
         t[0] += 1
         t[t[0]] = c
 
 to text_add(&t[], &more[]):
     let n = min(more[0], len(t) - 1 - t[0])
+    expect t[0] + more[0] < len(t)
     each i below n:
         t[t[0] + 1 + i] = more[1 + i]
     t[0] += max(n, 0)
@@ -71,22 +74,39 @@ to text_number(&t[], &n):           # the first whole number in it, 0 if there i
     if minus:
         n = 0 - n
 
-to text_line(&t[], which, &out[]):          # line 0, 1, 2 ...; -1 letters if there is no such line
+to text_field(&t[], which, mark, &out[]):   # the part 0, 1, 2 ... between the marks; out[0] is -1 if there is no such part
     let i = 1
     let k
     while i <= t[0] and k < which:
-        k += t[i] == '\n'
+        k += t[i] == mark
         i += 1
     out[0] = 0 - (k < which)
     if k == which:
-        while i <= t[0] and t[i] != '\n':
+        while i <= t[0] and t[i] != mark:
             text_letter(out, t[i])
             i += 1
+
+to text_line(&t[], which, &out[]):          # line 0, 1, 2 ...; out[0] is -1 if there is no such line
+    text_field(t, which, '\n', out)
+
+to text_begins(&t[], &what[], &yes):
+    yes = t[0] >= what[0]
+    each i below what[0]:
+        yes = yes and t[1 + i] == what[1 + i]
+
+to text_is_number(&t[], &yes):              # digits and nothing else, or a - before them
+    let i = 1 + (t[1] == '-' and t[0] > 1)
+    yes = t[0] > 0
+    while i <= t[0]:
+        yes = yes and '0' <= t[i] <= '9'
+        i += 1
 
 to text_add_safe(&t[], &more[]):            # into a web page: nothing in it can act as markup
     each i below more[0]:
         if more[1 + i] == '<':
             text_add(t, "&lt;")
+        elif more[1 + i] == '>':
+            text_add(t, "&gt;")
         elif more[1 + i] == '&':
             text_add(t, "&amp;")
         elif more[1 + i] == '"':

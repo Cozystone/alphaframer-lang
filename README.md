@@ -1,6 +1,6 @@
 # Alphaframer
 
-The language ATANOR is made of. v0.3, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
+The language ATANOR is made of. v0.4, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
 
 Languages so far are written by people, for people, for a program that is started and ends. Alphaframer is for something that goes on living and learning.
 
@@ -17,6 +17,8 @@ Languages so far are written by people, for people, for a program that is starte
 | A program cannot see itself | `look` reads a piece, `make` joins a new one, `do` lives it |
 | A program may do whatever its user may | A life reaches the world only through doors, and only whoever runs it opens them: files of one folder, the net, a screen, other lives |
 | Skills are copied as text, and break elsewhere | A piece that works on what it is handed goes to another life as a row of numbers, and is the same piece there |
+| A mended program breaks elsewhere, and nobody knows until later | A life remembers what it was told. `relive` lives that past again with the changed text, and shows the first thing that would have been different |
+| Before acting one would have to try it | `imagine` does anything at all and leaves nothing but one number: the answer |
 | Safe means slow | Pieces can be hardened into machine code that does the same to the last bit, trail and ticks too |
 
 ## A taste
@@ -50,6 +52,7 @@ python tests/spoil.py                       python bench/beside.py
 python af.py run examples/notes.af --allow READ,WRITE,SERVE,REPLY --port 8890     a notebook as a web page
 python af.py run examples/catch.af --allow SCREEN,TOUCH --port 8891               a game
 python af.py run examples/words.af --allow READ                                   counting words
+python af.py run examples/land.af                                                 landing by imagining
 clang -O2 core/alphaframer.c tests/fuzz.c -o fuzz && ./fuzz 1 300
 ```
 
@@ -69,6 +72,7 @@ clang -O2 core/alphaframer.c tests/fuzz.c -o fuzz && ./fuzz 1 300
 - No records, no fractions but by hand (`num`), no `and then`, no `break`. A piece has at most 256 cells of its own.
 - Lives talk through a shared folder, not yet from machine to machine.
 - A full shelf makes no more pieces: nothing melts away yet. Undoing does not take pieces off it.
-- Learning by less than half a unit at a time is rounded away by `grow`. The core can round by chance instead, so that nothing is lost in the long run; the text has no way to say it yet.
+- For files, texts and web pages Python is shorter and, on texts, faster. A first user with nothing but LANGUAGE.md wrote five programs (v0.3): all right in the end, two to six times as long as in Python.
+- The seam is only as good as the world behind it: the same bits on two machines do not make a made world the real one, and no limit in a language keeps a robot from falling.
 - Cells, names and the number of links are settled at birth.
-- Undoing computation (Janus), learning undone in fixed point (Maclaurin 2015), pieces known by content (Unison), lives kept whole (Smalltalk) and fuel (WebAssembly runtimes) were there before us. What is ours is having them as one, with learning and seeing itself inside.
+- Undoing computation (Janus), learning undone in fixed point (Maclaurin 2015), pieces known by content (Unison), a run recorded and played again (rr, Elm), acting on what was imagined (model-predictive control), lives kept whole (Smalltalk) and fuel (WebAssembly runtimes) were there before us. What is ours is having them as one, with learning and seeing itself inside.

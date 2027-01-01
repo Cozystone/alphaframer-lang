@@ -1,0 +1,44 @@
+# Web pages: what a form sends.
+use "text"
+
+to web_plain(&t[], &coded[]):        # what a form sends, as people wrote it: + is a space, %41 is a letter; letters beyond English come as several bytes
+    let i = 1
+    let v
+    let more
+    let h[2]
+    t[0] = 0
+    while i <= coded[0]:
+        v = coded[i]
+        if v == '+':
+            v = ' '
+        elif v == '%' and i + 2 <= coded[0]:
+            each j below 2:
+                h[j] = coded[i + 1 + j] | 32
+                h[j] = h[j] - 48 * (h[j] < 97) - 87 * (h[j] >= 97)
+            v = (h[0] * 16 + h[1]) & 255
+            i += 2
+        if 128 <= v < 192:
+            more = (more << 6) | (v & 63)
+            t[t[0]] = more
+        elif v >= 192:
+            more = v & (31 >> ((v >= 224) + (v >= 240)))
+            text_letter(t, more)
+        else:
+            text_letter(t, v)
+        i += 1
+
+to web_field(&asked[], &named[], &out[], &room[]):      # the field of that name from a request that SERVE gave; out[0] is -1 if it is not there.  room: a row to work in
+    let i
+    let spot
+    spot = text_find(asked, "\n", 0)
+    out[0] = -1
+    while spot >= 0 and out[0] < 0:
+        spot = text_find(asked, named, spot + 1)
+        i = spot + 1 + named[0]
+        if spot > 0 and (asked[spot] == '\n' or asked[spot] == '&') and asked[i] == '=' and i <= asked[0]:
+            i += 1
+            room[0] = 0
+            while i <= asked[0] and asked[i] != '&':
+                text_letter(room, asked[i])
+                i += 1
+            web_plain(out, room)
