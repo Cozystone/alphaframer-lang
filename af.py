@@ -4,10 +4,11 @@
   python af.py new FILE.af                        put the kept life aside (FILE.af.life.old) and begin a new one
   python af.py show FILE.af [PIECE]               the pieces of the kept life, or of the text, written as text again
   python af.py cells FILE.af                      what the cells hold
+  python af.py relive FILE.af [--json]            live the remembered past again with the text as it is NOW: where would it have gone another way?  (needs run --remember)
   python af.py check FILE.af [--json]             does it read well?      python af.py test FILE.af [--json]   live every piece whose name begins with test
-  run also takes  --allow READ,WRITE,LIST,FETCH,SERVE,REPLY,SCREEN,TOUCH,POST,MAIL  (shut otherwise)   --in FOLDER (for files)   --hosts A,B (for FETCH)   --port N   --mail FOLDER --name ME
+  run also takes  --allow READ,WRITE,LIST,FETCH,SERVE,REPLY,SCREEN,TOUCH,POST,MAIL  (shut otherwise)   --in FOLDER (for files)   --hosts A,B (for FETCH)   --port N   --every SECONDS (keep the life)   --remember   --mail FOLDER --name ME
 """
-import ast,keyword,ctypes as C,hashlib,os,re,subprocess,struct,sys,tempfile,time,zlib
+import ast,json,keyword,ctypes as C,hashlib,os,re,subprocess,struct,sys,tempfile,time,zlib
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); import doors
 u32,i32,u8,u16,u64=C.c_uint32,C.c_int32,C.c_uint8,C.c_uint16,C.c_uint64; NONE=0xffffffff
 VALS='NUM CELL AT LOC LAT REF ADR TICKS ADD SUB MUL DIV MOD SHL SHR AND OR XOR MIN MAX LT LE EQ NE ARR LARR RREF ARG BOUND'.split(); DOES='INC DEC MIX SET SWAP THEN AGAIN IF TRY HEAR SAY FLOW GROW NOP LOOK MAKE DO CALL ASK'.split(); OPS={n:i for i,n in enumerate(VALS)}|{n:32+i for i,n in enumerate(DOES)}; NAME={v:k for k,v in OPS.items()}
@@ -63,7 +64,21 @@ class Life:
     def save(s,path):       # written whole beside the old one, then put in its place: a power cut costs nothing already kept
         r=s.r; about=repr((s.names,s.where,s.own,s.slot,s.main,s.text)).encode(); nt=min(r.tr,s.ntrail); body=struct.pack('<7Q',s.named,s.cells-s.named,s.cap,s.stack,s.ntrail,s.shelf.n,len(about))+struct.pack('<8Q12I',*(getattr(r,n) for n in BIG+SMALL))+about+C.string_at(s.p,20*s.shelf.n)+C.string_at(s.m,4*s.cells)+C.string_at(s.st,24*r.top)+C.string_at(s.trail,4*nt)
         with open(path+'.new','wb') as f: f.write(b'AFLIFE02'+struct.pack('<I',zlib.crc32(body))+body); f.flush(); os.fsync(f.fileno())
+        if os.path.exists(path): os.replace(path,path+'.before')
         os.replace(path+'.new',path)
+        if os.name!='nt':       # the new name itself has to reach the disk
+            d=os.open(os.path.dirname(os.path.abspath(path)),os.O_RDONLY)
+            try: os.fsync(d)
+            finally: os.close(d)
+    @staticmethod
+    def rise(path):         # the life that was kept; if it is torn or missing, the one kept before it
+        for p in (path,path+'.before'):
+            try:
+                L=Life.wake(p)
+                if p!=path: print(f'{path} is torn or missing; the one kept before it goes on',file=sys.stderr)
+                return L
+            except (Wrong,OSError,ValueError,SyntaxError,struct.error) as w: bad=w
+        raise Wrong(f'neither {path} nor the one kept before it can be woken: {bad}')
     @staticmethod
     def wake(path):
         d=open(path,'rb').read()
@@ -82,7 +97,7 @@ class Life:
         import hard; return hard.harden(s,names or list(s.names))
 # ---------------------------------------------------------------- text -> pieces
 BIN={ast.Add:'ADD',ast.Sub:'SUB',ast.Mult:'MUL',ast.FloorDiv:'DIV',ast.Mod:'MOD',ast.RShift:'SHR',ast.LShift:'SHL',ast.BitAnd:'AND',ast.BitOr:'OR',ast.BitXor:'XOR'}; CMP={ast.Lt:'LT',ast.LtE:'LE',ast.Eq:'EQ',ast.NotEq:'NE',ast.Gt:'LT',ast.GtE:'LE'}; W=r'[^\W\d]\w*'
-KEPT={'cell','to','let','while','if','else','try','keep','rest','hear','say','do','look','make','flow','grow','ticks','min','max','abs','at','and','or','not','with','in','each','expect','ask','elif','len'}; NUMS=doors.DOORS
+KEPT={'cell','to','let','while','if','else','try','keep','rest','hear','say','do','look','make','flow','grow','ticks','min','max','abs','at','and','or','not','with','in','each','expect','imagine','bring','ask','elif','len'}; NUMS=doors.DOORS
 def gives(l):
     """PLACE OP VALUE, where OP stands outside all brackets"""
     d=0
@@ -332,6 +347,10 @@ def read(text,near=HERE,**kw):
                             if loc[m[1]][1] or loc[m[1]][2]: raise Wrong(f'line {no}: {m[1]} is taken')
                         else: new(m[1],no,loc); loc[m[1]]=(top[0],None,False); top[0]+=1
                         c=J('LOC',loc[m[1]][0]); w=J('LT',c,val(m[2],no)); b,i=body(i); out+=[J('SET',c,J('NUM',0)),J('AGAIN',w,J('THEN',b,J('INC',c,J('NUM',1))))]
+                    elif m:=re.fullmatch(r'imagine(?:\s+(.*?)\s+ticks)?(?:\s+within\s+(.+))?:',l):
+                        b,i=body(i); q=re.fullmatch(r'bring\s+(.*)\s+into\s+(.*)',ls[i][2]) if i<len(ls) and ls[i][1]==ind else None
+                        if not q: raise Wrong(f'line {no}: an imagining ends with `bring VALUE into PLACE`')
+                        i+=1; out.append(J('TRY',b,val(q[1],no),J('BOUND',val(m[1] or '0',no),row(m[2],no) if m[2] else NONE,place(q[2],no),k=1),k=1))
                     elif l.startswith('expect '): out.append(J('IF',val(l[7:],no),J('NOP'),J('SAY',J('NUM',int(str(no).split()[0])),J('NUM',doors.EXPECT))))
                     elif m:=re.fullmatch(r'ask\s+(\S+|\(.*?\))(?:\s+with\s+(.+?))?(?:\s+into\s+(.+))?',l):
                         if not(m[2] or m[3]): raise Wrong(f'line {no}: it is written ask DOOR with ROW into ROW, or one of the two')
@@ -363,9 +382,9 @@ def read(text,near=HERE,**kw):
                     elif m:=re.fullmatch(r"flow\s+(.+?)\s*\+=\s*(.+?)('?)\s*\*\s*(.+?)\s*>>\s*(\d+)",l):
                         if int(m[5])>31: raise Wrong(f'line {no}: a shift is 0 to 31')
                         out.append(J('FLOW',row(m[1],no),row(m[2],no),row(m[4],no),k=int(m[5])+32*bool(m[3])))
-                    elif m:=re.fullmatch(r'grow\s+(.+?)\s*\+=\s*(.+?)\s*\*\s*(.+?)\s*>>\s*(\d+)',l):
+                    elif m:=re.fullmatch(r'grow\s+(.+?)\s*\+=\s*(.+?)\s*\*\s*(.+?)\s*>>\s*(\d+)(\s+by chance)?',l):
                         if int(m[4])>31: raise Wrong(f'line {no}: a shift is 0 to 31')
-                        out.append(J('GROW',row(m[1],no),row(m[2],no),row(m[3],no),k=int(m[4])))
+                        out.append(J('GROW',row(m[1],no),row(m[2],no),row(m[3],no),k=int(m[4])+32*bool(m[5])))
                     elif m:=re.fullmatch(r'(.*?)\s*<->\s*(.*)',l): out.append(J('SWAP',place(m[1],no),place(m[2],no)))
                     elif (m:=re.fullmatch(rf'({W})\s*(?:\((.*)\))?',l)) and m[1] in heads:
                         out.append(call(m[1],m[2] or '',no))
@@ -413,7 +432,7 @@ def show(L,n,indent=1):
         elif o=='IF':
             w(f'if {v(p.a)}:'); d(p.b,t+1)
             if NAME[L.p[p.c].op]!='NOP': w('else:'); d(p.c,t+1)
-        elif o=='TRY': b=L.p[p.c] if p.c!=NONE else None; w('try'+(f' {v(b.a)} ticks' if b and v(b.a)!='0' else '')+(f' within {R(b.b)}' if b and b.b!=NONE else '')+':'); d(p.a,t+1); w(f'keep if {v(p.b)}')
+        elif o=='TRY': b=L.p[p.c] if p.c!=NONE else None; w(('imagine' if p.k else 'try')+(f' {v(b.a)} ticks' if b and v(b.a)!='0' else '')+(f' within {R(b.b)}' if b and b.b!=NONE else '')+':'); d(p.a,t+1); w(f'bring {v(p.b)} into {v(b.c)}' if p.k else f'keep if {v(p.b)}')
         elif o=='HEAR': w(f'hear {v(p.a)} from {v(p.b)}')
         elif o=='SAY': w(f'say {v(p.a)} to {v(p.b)}')
         elif o=='ASK': w(f'ask {v(p.b)}'+(f' with {R(p.a)}' if p.a!=NONE else '')+(f' into {R(p.c)}' if p.c!=NONE else ''))
@@ -428,21 +447,51 @@ def show(L,n,indent=1):
         elif o=='LOOK': w(f'look {v(p.a)} at {v(p.b)} part {v(p.c)}')
         elif o=='MAKE': w(f'make {v(p.a)} of {R(p.b)}')
         elif o=='FLOW': w(f"flow {R(p.a)} += {R(p.b)}{chr(39) if p.k&32 else ''} * {R(p.c)} >> {p.k&31}")
-        else: w(f'grow {R(p.a)} += {R(p.b)} * {R(p.c)} >> {p.k&31}')
+        else: w(f'grow {R(p.a)} += {R(p.b)} * {R(p.c)} >> {p.k&31}{" by chance" if p.k&32 else ""}')
     d(n,indent); return '\n'.join(out)
+class Past:
+    """Everything a life was told, and everything it said, in order: one line each.  With it the same life can be lived again, or another in its place."""
+    def __init__(s,path,L):
+        s.f=open(path,'a',encoding='utf8'); s.L=L; d,ear,mouth=L.doors.ask,L.ears,L.mouth
+        def ask(door,q,a,na): n=d(door,q,a,na); s.put('ask',door,list(q),n,[a[i] for i in range(max(n,0))]); return n
+        def hear(port): v=ear(port); s.put('hear',port,v); return v
+        def say(port,v): s.put('say',port,v); mouth(port,v)
+        L.doors.ask,L.ears,L.mouth=ask,hear,say
+    def put(s,*x): s.f.write(json.dumps([s.L.r.ticks,*x])+'\n'); s.f.flush()
+def relive(L,path,out=print,most=10**9):
+    """L, new born, lives through what was told to the life whose past this is.  Nothing reaches the world.  Gives back where it first asks or says something else, or None."""
+    old=[json.loads(l) for l in open(path,encoding='utf8')]; at=[0]; part=[]
+    def nxt(what,*mine):
+        if part: return None
+        if at[0]>=len(old): part.append((len(old),'the past ends here',None,[what,*mine])); return None
+        x=old[at[0]]
+        if x[1]!=what or x[2:2+len(mine)]!=list(mine): part.append((at[0],'here it goes another way',x[1:],[what,*mine])); return None
+        at[0]+=1; return x
+    def ask(door,q,a,na):
+        x=nxt('ask',door,list(q))
+        if x is None: return -1
+        for i,v in enumerate(x[5][:na]): a[i]=v
+        return min(x[4],na)
+    def hear(port): x=nxt('hear',port); return x[3] if x else 0
+    L.doors.ask=ask; L.ears=hear; L.mouth=lambda port,v: nxt('say',port,v); L.start(L.main); n=0
+    while not part and n<most and L.go(1<<16): n+=1<<16
+    if not part and at[0]<len(old): part.append((at[0],'it ends, and the other went on',old[at[0]][1:],None))
+    return at[0],len(old),part[0] if part else None
 def given(a,word,many=False):
     if word not in a: return () if many else None
     i=a.index(word)
     if i+1>=len(a): raise Wrong(f'{word} what?')
     return tuple(x for x in a[i+1].split(',') if x) if many else a[i+1]
 def main(a):
-    if len(a)<2 or a[0] not in('run','back','new','show','cells','check','test'): print(__doc__); return 2
+    if len(a)<2 or a[0] not in('run','back','new','show','cells','check','test','relive'): print(__doc__); return 2
     what,f=a[:2]; kept=f+'.life'; raw=open(f,encoding='utf8').read(); near=os.path.dirname(os.path.abspath(f)); js='--json' in a
     if what=='new':
         if os.path.exists(kept): os.replace(kept,kept+'.old')
+        for x in ('.before','.past'):
+            if os.path.exists(kept+x): os.replace(kept+x,kept+x+'.old')
         print('a new life begins with the next run'); return 0
     if what in('check','test'):
-        import json; found=[]
+        found=[]
         try: L=read(raw,near)
         except Wrong as w: m=re.match(r'line (\d+)(?: of (\S+))?: (.*)',str(w),re.S); found=[dict(file=m[2] or os.path.basename(f),line=int(m[1]),what=m[3]) if m else dict(file=os.path.basename(f),line=0,what=str(w))]; L=None
         tests=[k for k in L.names if k.startswith('test')] if L and what=='test' else []
@@ -456,7 +505,15 @@ def main(a):
             for x in found: print(f"{x['file']}:{x['line']}: {x['what']}"+(f" ({x['test']})" if 'test' in x else ''))
             if not found: print(f'well: {len(tests)} tests' if what=='test' else 'well')
         return 1 if found else 0
-    L=Life.wake(kept) if os.path.exists(kept) else read(raw,near); text='\n'.join(gather(raw,near)[1]) if L.text!=raw else raw
+    if what=='relive':
+        if not os.path.exists(kept+'.past'): raise Wrong('there is no past: live with  run --remember  first')
+        n,all_,p=relive(read(raw,near),kept+'.past')
+        words_=lambda x: 'nothing' if x is None else x[0]+' '+(f'{doors.WHICH.get(x[1],x[1])} '+(repr(doors.letters(x[2])) if x[2] and 0<x[2][0]<len(x[2]) else str(x[2])) if x[0]=='ask' else f'{x[2]} to {x[1]}' if x[0]=='say' else f'from {x[1]}')
+        if js: print(json.dumps(dict(same=p is None,lived=n,of=all_,parts=None if p is None else dict(at=p[0],why=p[1],then=p[2],now=p[3])),ensure_ascii=False))
+        elif p is None: print(f'the same life: {n} things told and said, not one different')
+        else: print(f'the same for {n} of {all_}; then {p[1]}\n  then: {words_(p[2])}\n  now:  {words_(p[3])}')
+        return 0 if p is None else 1
+    L=Life.rise(kept) if os.path.exists(kept) or os.path.exists(kept+'.before') else read(raw,near); text='\n'.join(gather(raw,near)[1]) if L.text!=raw else raw
     if L.text!=text: print(f'The text has changed since this life was born; the life goes on as it was. To begin again from the text: new {f}')
     if what=='run':
         t=int(a[a.index('--ticks')+1]) if '--ticks' in a else None; say=lambda t: print(t,end='',flush=True)
@@ -474,13 +531,17 @@ def main(a):
             try: return int(line() or 0)
             except ValueError: return 0
         L.ears=ear
+        if '--remember' in a:
+            if os.path.exists(kept) and not os.path.exists(kept+'.past'): raise Wrong('this life was lived without remembering; a past has to begin at birth: new FILE')
+            Past(kept+'.past',L)
+        every=float(given(a,'--every') or 10)
         if '--hard' in a: L.harden()
         if not L.r.top and not L.r.owe: L.start(L.main)
         more=True; last=time.time()
         try:
             while more and t!=0:
                 s=min(t,1<<20) if t is not None else 1<<20; more=L.go(s); t=None if t is None else t-s
-                if time.time()-last>10: L.save(kept); last=time.time()
+                if time.time()-last>every: L.save(kept); last=time.time()
         except KeyboardInterrupt: pass
         if L.r.slips: print(f'{L.r.slips} times something was left out: a call to what is no piece, or too many calls within calls, or rows that lie over one another',file=sys.stderr)
         L.save(kept); print('still going, kept' if more else 'done',f'| {L.r.ticks} ticks',file=sys.stderr)

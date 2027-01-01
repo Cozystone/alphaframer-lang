@@ -32,14 +32,14 @@ u af_join(Shelf*s,int op,int k,u a,u b,u c){ const Piece*P=s->p; u w=1;
     case RREF: return k&1?(value(s,a)&&value(s,b)?put(s,RREF,1,1,a,b,1):NONE):value(s,a)&&c?put(s,RREF,0,1,a,0,c):NONE;      /* k 1: how long the row is stands in value b */
     case ADR: return place(s,a)?put(s,ADR,0,P[a].w+1u,a,0,0):NONE;
     case ARG: if(!value(s,a)||(b!=NONE&&!(b<s->n&&P[b].op==ARG))) return NONE; w=b==NONE?1:P[b].w+1u; return w>16?NONE:put(s,ARG,0,w,a,b,0);
-    case BOUND: return value(s,a)&&(b==NONE||row(s,b))?put(s,BOUND,0,1,a,b,0):NONE;
+    case BOUND: if(!value(s,a)||(b!=NONE&&!row(s,b))) return NONE; return k&1?(place(s,c)?put(s,BOUND,1,1,a,b,c):NONE):put(s,BOUND,0,1,a,b,0);      /* k 1: c is where an imagining leaves its answer */
     case NOP: return put(s,NOP,0,1,0,0,0);
     case INC: case DEC: case MIX: case SET: { if(!place(s,a)||!value(s,b)) return NONE; const Piece t=P[a]; return put(s,(u)op,(u)(op==SET||reads(s,b,&t)||where_moves(s,a,&t)),1,a,b,0); }
     case SWAP: { if(!place(s,a)||!place(s,b)) return NONE; const Piece x=P[a],y=P[b]; return put(s,SWAP,(u)(where_moves(s,a,&x)||where_moves(s,a,&y)||where_moves(s,b,&x)||where_moves(s,b,&y)),1,a,b,0); }
     case THEN: if(!doing(s,a)||!doing(s,b)) return NONE; w=(P[a].w>P[b].w?P[a].w:P[b].w)+1u; return w>DMAX?NONE:put(s,THEN,0,w,a,b,0);
     case AGAIN: if(!value(s,a)||!doing(s,b)) return NONE; w=P[b].w+1u; return w>DMAX?NONE:put(s,AGAIN,0,w,a,b,0);
     case IF: if(!value(s,a)||!doing(s,b)||!doing(s,c)) return NONE; w=(P[b].w>P[c].w?P[b].w:P[c].w)+1u; return w>DMAX?NONE:put(s,IF,0,w,a,b,c);
-    case TRY: if(!doing(s,a)||!value(s,b)||(c!=NONE&&!(c<s->n&&P[c].op==BOUND))) return NONE; w=P[a].w+1u; return w>DMAX?NONE:put(s,TRY,0,w,a,b,c);
+    case TRY: if(!doing(s,a)||!value(s,b)||(c!=NONE&&!(c<s->n&&P[c].op==BOUND))) return NONE; if((u)(k&1)!=(c==NONE?0u:P[c].k)) return NONE; w=P[a].w+1u; return w>DMAX?NONE:put(s,TRY,(u)k&1,w,a,b,c);
     case HEAR: return place(s,a)&&value(s,b)?put(s,HEAR,0,1,a,b,0):NONE;
     case SAY: return value(s,a)&&value(s,b)?put(s,SAY,0,1,a,b,0):NONE;
     case LOOK: return place(s,a)&&value(s,b)&&value(s,c)?put(s,LOOK,0,1,a,b,c):NONE;      /* a = part c of piece b: 0 kind, 1 k, 2 w, 3 4 5 its a b c, 6 how many pieces there are */
@@ -95,7 +95,7 @@ static void turn(Run*r,const Shelf*s,u lo){ u j=lo,top=r->top; for(u q=lo;q<top;
 int af_undo(Run*r,const Shelf*s){ if(r->going==2) return 1; if(r->last==NONE||r->begun<r->low+3||r->said>r->begun||s->p[r->last].w+1u>r->stcap) return 0;
     r->going=2; if(r->top){ turn(r,s,0); open_all(r); } else push(r,r->last,1); return 1; }
 /* The trial in hand is given up: what it did is undone, and the one around it goes on. */
-static void fail(Run*r,const Shelf*s){ u t=r->trial-1; Frame*f=&r->st[t]; int whole=r->top==t+1; turn(r,s,t+1); f->ph=1; f->run=1; if(whole) push(r,s->p[f->node].a,1);      /* its body had just ended: all of it has to be undone */
+static void fail(Run*r,const Shelf*s){ u t=r->trial-1; Frame*f=&r->st[t]; int whole=r->top==t+1; turn(r,s,t+1); f->ph=1; f->run=1; f->k=0x80000000u; if(whole) push(r,s->p[f->node].a,1);      /* its body had just ended: all of it has to be undone */
     const i*z=r->trail; U b=f->mark-5; u k=r->trmask; r->trial=(u)z[b&k]; r->wlo=(u)z[(b+1)&k]; r->wlen=(u)z[(b+2)&k]; r->dead=(U)(u)z[(b+4)&k]<<32|(u)z[(b+3)&k]; if(!r->trial) r->floor=0; }
 static int mine(const Run*r,const Shelf*s,u t,u n){ return r->wlen==NONE||t-r->wlo<r->wlen||(t>=s->cells&&n<=r->cells-t); }   /* inside a trial: only the row it was given, and the cells of its own calls */
 #define KID(n,b) do{ f->run=1; push(r,(n),(b)); }while(0)
@@ -120,11 +120,13 @@ int af_go(Run*r,Shelf*s,I left){ i*m=r->m; for(;;){ next:
                 if(!b){ u q=0; i v[16]; for(u a=p->b;a!=NONE;a=s->p[a].b) v[q++]=af_value(r,s,s->p[a].a); for(u z=0;z<p->c;z++){ note(r,(u)m[nb+z]); m[nb+z]=z<q?v[z]:0; } }
                 f->k=n; f->mark=(U)r->base<<32|r->size; r->base=nb; r->size=p->c; KID(n,b); }
             else { u nb=r->base; if(b) for(u z=p->c;z--;) m[nb+z]=(i)back(r); r->base=(u)(f->mark>>32); r->size=(u)f->mark; if(!b) note(r,f->k); POP; } break;
-        case TRY: if(!b){ if(!f->ph){ U dead=r->dead; u lo=0,len=NONE; if(p->c!=NONE){ const Piece*q=&s->p[p->c]; i t=af_value(r,s,q->a); if(t>0&&r->ticks+(u)t<dead) dead=r->ticks+(u)t; if(q->b!=NONE){ lo=span(r,s,&s->p[q->b],&len); if(r->wlen!=NONE&&!(lo-r->wlo<r->wlen&&len<=r->wlen-(lo-r->wlo))){ lo=r->wlo; len=0; } } } if(len==NONE){ lo=r->wlo; len=r->wlen; }
+        case TRY: if(!b){ if(!f->ph){ U dead=r->dead; u lo=0,len=NONE; if(p->c!=NONE){ const Piece*q=&s->p[p->c]; i t=af_value(r,s,q->a); if(t>0&&r->ticks+(u)t<dead) dead=r->ticks+(u)t; if(q->b!=NONE){ lo=span(r,s,&s->p[q->b],&len); if(!p->k&&r->wlen!=NONE&&!(lo-r->wlo<r->wlen&&len<=r->wlen-(lo-r->wlo))){ lo=r->wlo; len=0; } } } if(len==NONE&&!p->k){ lo=r->wlo; len=r->wlen; }      /* what is only imagined may touch anything: it is all undone */
                     if(!r->trial) r->floor=r->tr; note(r,r->trial); note(r,r->wlo); note(r,r->wlen); note2(r,r->dead); f->mark=r->tr; r->trial=r->top; r->wlo=lo; r->wlen=len; r->dead=dead; KID(p->a,0); }
+                else if(f->ph==1&&p->k){ u v=(u)af_value(r,s,p->b); u t=r->trial-1; fail(r,s); r->st[t].k=v; }
                 else if(f->ph==1){ if(af_value(r,s,p->b)){ const i*z=r->trail; U q=f->mark-5; u k=r->trmask; r->trial=(u)z[q&k]; r->wlo=(u)z[(q+1)&k]; r->wlen=(u)z[(q+2)&k]; r->dead=(U)(u)z[(q+4)&k]<<32|(u)z[(q+3)&k]; if(!r->trial) r->floor=0; note(r,1); POP; } else fail(r,s); }
+                else if(p->k){ u t=where(r,s,s->p[p->c].c); if(t!=NONE&&!mine(r,s,t,1)) GIVEUP; r->tr-=5; note(r,t); note(r,t==NONE?0:(u)m[t]); if(t!=NONE) m[t]=(i)f->k; POP; }
                 else { r->tr-=5; note(r,0); POP; } }
-            else if(!f->ph){ if(back(r)) KID(p->a,1); else POP; } else { r->tr-=5; POP; } break;
+            else if(!f->ph){ if(p->k){ unwrite(r); POP; } else if(back(r)) KID(p->a,1); else POP; } else { r->tr-=5; POP; } break;
         case HEAR: if(b) unwrite(r); else { if(r->trial) GIVEUP; u t=where(r,s,p->a); i v=r->hear?r->hear(r->who,af_value(r,s,p->b)):0; note(r,t); note(r,t==NONE?0:(u)m[t]); if(t!=NONE) m[t]=v; r->said=r->tr; } POP; break;
         case SAY: if(b) (void)back(r); else { if(r->trial) GIVEUP; i v=af_value(r,s,p->a),port=af_value(r,s,p->b); note(r,(u)v); r->said=r->tr; if(r->say) r->say(r->who,port,v); } POP; break;
         case ASK: if(b) (void)back(r); else { if(r->trial) GIVEUP; const Piece*Q=p->a==NONE?0:&s->p[p->a],*A=p->c==NONE?0:&s->p[p->c]; u nq=0,na=0,q=Q?span(r,s,Q,&nq):0,a=A?span(r,s,A,&na):0; i door=af_value(r,s,p->b); note(r,0); r->said=r->tr;

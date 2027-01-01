@@ -5,7 +5,8 @@
    4 what was done can be undone as far back as the trail remembers and as nothing was said or heard since; when it cannot, it says so and touches nothing
    5 the same life gives the same bits on every machine
    6 it can see itself: LOOK reads a piece, MAKE joins a new one, DO and CALL run it, all from inside a running life
-   7 a TRY is a membrane: what fails leaves nothing behind.  It fails if it is not worth keeping, takes too long, writes outside the row it was given, speaks or listens, or outruns the trail */
+   7 a TRY is a membrane: what fails leaves nothing behind.  It fails if it is not worth keeping, takes too long, writes outside the row it was given, speaks or listens, or outruns the trail.
+     To IMAGINE (TRY with k 1) leaves nothing behind but one number: everything done in it is undone, and the answer is put where it was wanted; the lowest number there is if it came to nothing */
 #include <stdint.h>
 enum { NUM,CELL,AT,LOC,LAT,REF,ADR,TICKS, ADD,SUB,MUL,DIV,MOD,SHL,SHR,AND,OR,XOR,MIN,MAX,LT,LE,EQ,NE,    /* values */
        ARR,LARR,RREF, ARG,BOUND,                                                                          /* rows of cells; what a CALL hands over; the limits of a TRY */

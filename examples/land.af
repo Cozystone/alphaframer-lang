@@ -1,0 +1,62 @@
+# Landing on the moon without being told how: every beat it imagines what each push would come to, and only then moves.
+#   python af.py run examples/land.af
+name LOW = -2147483648
+cell high = 4000            # tenths of a metre
+cell fall                   # tenths of a metre a beat, downward
+cell fuel = 400
+cell beat
+
+to world(push):             # what it knows about the world
+    fall += 3 - push
+    fuel -= push
+    high -= fall
+
+to ahead(push, &worth):     # one push now, then the same way of braking until the ground: how would that end?
+    let n
+    worth = 0
+    world(push)
+    while high > 0 and n < 300:
+        world((fall * fall > high * 5 and fuel > 7) * 7)
+        n += 1
+    worth = 0 - abs(fall) * 50 - n + min(fuel, 0) * 100
+
+to live:
+    let best
+    let worth
+    let push
+    while high > 0 and beat < 1000:
+        best = LOW
+        push = 0
+        each i below 8:
+            imagine 20000 ticks:
+                ahead(i, worth)
+            bring worth into worth
+            if worth > best:
+                best = worth
+                push = i
+        world(push)
+        beat += 1
+    say "down after ", beat, " beats, falling ", fall, ", fuel left ", fuel
+
+to test_land:
+    live
+    expect high <= 0 and abs(fall) <= 12 and fuel >= 0
+
+to test_nothing_stays:
+    let v
+    imagine:
+        world(5)
+        high = 1
+    bring high + 1 into v
+    expect v == 2 and high == 4000 and fall == 0 and fuel == 400
+    imagine 50 ticks:
+        while 1:
+            high += 1
+    bring high into v
+    expect v == LOW and high == 4000
+    try within fall:
+        imagine:
+            high = 9
+        bring high into fall
+    keep if fall == 9
+    expect fall == 9 and high == 4000

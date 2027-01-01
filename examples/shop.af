@@ -1,0 +1,16 @@
+# A till: reads prices, gives a tenth off from 100 on.       python af.py run examples/shop.af --remember
+use "text"
+cell line[40]
+cell n
+cell sum
+
+to live:
+    hear line
+    while line[0] >= 0:
+        n = text_number(line)
+        if n > 100:
+            n = n - n // 10
+        sum += n
+        say "to pay ", n
+        hear line
+    say "in all ", sum
