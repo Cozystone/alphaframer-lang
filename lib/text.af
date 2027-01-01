@@ -1,0 +1,95 @@
+# Texts.  A text is a row: how many letters, then the letters.  What does not fit is cut off.
+
+to text_clear(&t[]):
+    t[0] = 0
+
+to text_letter(&t[], c):            # one letter more
+    if t[0] + 1 < len(t):
+        t[0] += 1
+        t[t[0]] = c
+
+to text_add(&t[], &more[]):
+    let n = min(more[0], len(t) - 1 - t[0])
+    each i below n:
+        t[t[0] + 1 + i] = more[1 + i]
+    t[0] += max(n, 0)
+
+to text_copy(&t[], &source[]):
+    t[0] = 0
+    text_add(t, source)
+
+to text_add_number(&t[], n):
+    let digit[12]
+    let k
+    let m = n
+    if n < 0:
+        text_letter(t, '-')
+    while m != 0 or k == 0:
+        digit[k] = abs(m % 10 - 10 * (m < 0 and m % 10 != 0))
+        m = (m - (m % 10 - 10 * (m < 0 and m % 10 != 0))) // 10
+        k += 1
+    while k > 0:
+        k -= 1
+        text_letter(t, '0' + digit[k])
+
+to text_part(&t[], &source[], spot, many):      # letters at, at+1 ... of a text, counted source 0
+    let a = min(max(spot, 0), source[0])
+    let n = min(min(max(many, 0), source[0] - a), len(t) - 1)
+    each i below n:
+        t[1 + i] = source[1 + a + i]
+    t[0] = n
+
+to text_same(&a[], &b[], &yes):
+    let i = 1
+    yes = a[0] == b[0]
+    while yes and i <= a[0]:
+        yes = a[i] == b[i]
+        i += 1
+
+to text_find(&t[], &what[], source, &spot):     # where it stands at or after `source`, or -1
+    let i = max(source, 0)
+    let k
+    spot = -1
+    while spot < 0 and i + what[0] <= t[0]:
+        k = 0
+        while k < what[0] and t[1 + i + k] == what[1 + k]:
+            k += 1
+        if k >= what[0]:
+            spot = i
+        i += 1
+
+to text_number(&t[], &n):           # the first whole number in it, 0 if there is none
+    let i = 1
+    let minus
+    n = 0
+    while i <= t[0] and not ('0' <= t[i] <= '9'):
+        minus = t[i] == '-'
+        i += 1
+    while i <= t[0] and '0' <= t[i] <= '9':
+        n = n * 10 + t[i] - '0'
+        i += 1
+    if minus:
+        n = 0 - n
+
+to text_line(&t[], which, &out[]):          # line 0, 1, 2 ...; -1 letters if there is no such line
+    let i = 1
+    let k
+    while i <= t[0] and k < which:
+        k += t[i] == '\n'
+        i += 1
+    out[0] = 0 - (k < which)
+    if k == which:
+        while i <= t[0] and t[i] != '\n':
+            text_letter(out, t[i])
+            i += 1
+
+to text_add_safe(&t[], &more[]):            # into a web page: nothing in it can act as markup
+    each i below more[0]:
+        if more[1 + i] == '<':
+            text_add(t, "&lt;")
+        elif more[1 + i] == '&':
+            text_add(t, "&amp;")
+        elif more[1 + i] == '"':
+            text_add(t, "&quot;")
+        else:
+            text_letter(t, more[1 + i])

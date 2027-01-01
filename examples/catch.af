@@ -1,0 +1,89 @@
+# A game: move with the arrow keys, or touch where you want to go.
+#   python af.py run examples/catch.af --allow SCREEN,TOUCH --port 8891
+use "text"
+use "num"
+use "draw"
+name WIDE = 320
+name HIGH = 420
+name MANY = 5
+cell p[600]
+cell line[40]
+cell t[4]
+cell now[9]
+cell wait = 30
+cell seed
+cell x = 160
+cell score
+cell left = 3
+cell fx[MANY]
+cell fy[MANY]
+cell speed[MANY]
+
+to new_drop(i):
+    let r
+    r = random(seed, WIDE - 40)
+    fx[i] = 20 + r
+    r = random(seed, 200)
+    fy[i] = -20 - r
+    r = random(seed, 3)
+    speed[i] = 2 + r + score // 10
+
+to step:                            # one moment of the game; nothing in it touches the world
+    each i below MANY:
+        fy[i] += speed[i]
+        if fy[i] > HIGH - 40:
+            if abs(fx[i] - x) < 40:
+                score += 1
+                new_drop(i)
+            elif fy[i] > HIGH:
+                left -= 1
+                new_drop(i)
+
+to paint:
+    picture(p, WIDE, HIGH, 0x10233f)
+    each i below MANY:
+        disc(p, fx[i], fy[i], 9, 0xffc44d)
+    box(p, x - 34, HIGH - 30, 68, 10, 0xf4f1e8)
+    text_copy(line, "Caught ")
+    text_add_number(line, score)
+    if left > 0:
+        text_add(line, "   Left ")
+        text_add_number(line, left)
+    else:
+        text_add(line, "   Touch to begin again")
+    write(p, 12, 12, 18, 0xffffff, line)
+    ask SCREEN with p
+
+to touched:
+    ask TOUCH into t
+    while t[0] > 0:
+        if t[1] == 4:
+            x += 24 * ((t[2] == 1039) - (t[2] == 1037))
+        elif t[1] != 2:
+            x = t[2]
+        x = min(max(x, 34), WIDE - 34)
+        if left <= 0 and t[1] == 1:
+            left = 3
+            score = 0
+        ask TOUCH into t
+
+to live:
+    ask CHANCE into t
+    seed = t[1]
+    each i below MANY:
+        new_drop(i)
+    while 1:
+        ask CLOCK with wait into now
+        touched
+        if left > 0:
+            step
+        paint
+
+to test_step:
+    each i below MANY:
+        new_drop(i)
+    fx[0] = x
+    fy[0] = HIGH - 41
+    step
+    expect score == 1
+    expect fy[0] < 0

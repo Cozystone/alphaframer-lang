@@ -4,17 +4,20 @@
   python af.py new FILE.af                        put the kept life aside (FILE.af.life.old) and begin a new one
   python af.py show FILE.af [PIECE]               the pieces of the kept life, or of the text, written as text again
   python af.py cells FILE.af                      what the cells hold
+  python af.py check FILE.af [--json]             does it read well?      python af.py test FILE.af [--json]   live every piece whose name begins with test
+  run also takes  --allow READ,WRITE,LIST,FETCH,SERVE,REPLY,SCREEN,TOUCH,POST,MAIL  (shut otherwise)   --in FOLDER (for files)   --hosts A,B (for FETCH)   --port N   --mail FOLDER --name ME
 """
-import ast,ctypes as C,hashlib,os,re,subprocess,struct,sys,tempfile,time,zlib
-HERE=os.path.dirname(os.path.abspath(__file__)); u32,i32,u8,u16,u64=C.c_uint32,C.c_int32,C.c_uint8,C.c_uint16,C.c_uint64; NONE=0xffffffff
-VALS='NUM CELL AT LOC LAT REF ADR TICKS ADD SUB MUL DIV MOD SHL SHR AND OR XOR MIN MAX LT LE EQ NE ARR LARR RREF ARG BOUND'.split(); DOES='INC DEC MIX SET SWAP THEN AGAIN IF TRY HEAR SAY FLOW GROW NOP LOOK MAKE DO CALL'.split(); OPS={n:i for i,n in enumerate(VALS)}|{n:32+i for i,n in enumerate(DOES)}; NAME={v:k for k,v in OPS.items()}
+import ast,keyword,ctypes as C,hashlib,os,re,subprocess,struct,sys,tempfile,time,zlib
+HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); import doors
+u32,i32,u8,u16,u64=C.c_uint32,C.c_int32,C.c_uint8,C.c_uint16,C.c_uint64; NONE=0xffffffff
+VALS='NUM CELL AT LOC LAT REF ADR TICKS ADD SUB MUL DIV MOD SHL SHR AND OR XOR MIN MAX LT LE EQ NE ARR LARR RREF ARG BOUND'.split(); DOES='INC DEC MIX SET SWAP THEN AGAIN IF TRY HEAR SAY FLOW GROW NOP LOOK MAKE DO CALL ASK'.split(); OPS={n:i for i,n in enumerate(VALS)}|{n:32+i for i,n in enumerate(DOES)}; NAME={v:k for k,v in OPS.items()}
 class Wrong(Exception): pass
 class Piece(C.Structure): _fields_=[('op',u8),('k',u8),('w',u16),('a',u32),('b',u32),('c',u32),('sum',u32)]
 class Shelf(C.Structure): _fields_=[('p',C.POINTER(Piece)),('n',u32),('cap',u32),('tab',C.POINTER(u32)),('mask',u32),('cells',u32)]
 class Frame(C.Structure): _fields_=[('mark',u64),('node',u32),('k',u32),('back',u8),('ph',u8),('run',u8),('pad',u8),('pad2',u32)]
 assert C.sizeof(Frame)==24 and C.sizeof(Piece)==20
-HEAR=C.CFUNCTYPE(i32,C.c_void_p,i32); SAY=C.CFUNCTYPE(None,C.c_void_p,i32,i32); BIG='tr low said begun floor dead ticks owe'.split(); SMALL='cells stcap trmask top last base size trial wlo wlen slips going'.split()
-class Run(C.Structure): _fields_=[('m',C.POINTER(i32)),('st',C.POINTER(Frame)),('trail',C.POINTER(i32)),('hard',C.c_void_p),('hear',HEAR),('say',SAY),('who',C.c_void_p)]+[(n,u64) for n in BIG]+[(n,u32) for n in SMALL]
+HEAR=C.CFUNCTYPE(i32,C.c_void_p,i32); SAY=C.CFUNCTYPE(None,C.c_void_p,i32,i32); ASK=C.CFUNCTYPE(i32,C.c_void_p,i32,C.POINTER(i32),u32,C.POINTER(i32),u32); BIG='tr low said begun floor dead ticks owe'.split(); SMALL='cells stcap trmask top last base size trial wlo wlen slips going'.split()
+class Run(C.Structure): _fields_=[('m',C.POINTER(i32)),('st',C.POINTER(Frame)),('trail',C.POINTER(i32)),('hard',C.c_void_p),('hear',HEAR),('say',SAY),('who',C.c_void_p),('ask',ASK)]+[(n,u64) for n in BIG]+[(n,u32) for n in SMALL]
 CC=['clang' if os.name=='nt' else 'cc']; EXT='.dll' if os.name=='nt' else '.so'
 def build(src,out,*more): 
     r=subprocess.run(CC+['-O3','-march=native','-shared']+([] if os.name=='nt' else ['-fPIC'])+[src,*more,'-o',out],capture_output=True,text=True)
@@ -30,14 +33,14 @@ def core():
     return L
 class Life:
     """cells, shelf and run together: the whole of a being written in this language"""
-    def __init__(s,named,spare=4096,cap=1<<16,stack=4096,trail=1<<20):
+    def __init__(s,named,spare=65536,cap=1<<16,stack=4096,trail=1<<20):
         if trail<1024 or trail&(trail-1): raise Wrong(f'a trail must hold 1024, 2048, 4096 ... words, not {trail}')
         if not(0<cap<1<<28 and 0<stack<1<<20 and 0<named<1<<30 and 0<=spare<1<<30): raise Wrong('such a life cannot be')
         s.L=core(); s.cells,s.named,s.cap,s.stack,s.ntrail=named+spare,named,cap,stack,trail; t=1
         while t<=cap*2: t*=2
         s.p=(Piece*cap)(); s.tab=(u32*t)(); s.m=(i32*s.cells)(); s.st=(Frame*stack)(); s.trail=(i32*trail)(); s.shelf=Shelf(); s.r=Run()
         if not s.L.af_init(s.shelf,s.p,cap,s.tab,t,named) or not s.L.af_born(s.r,s.m,s.cells,named,s.st,stack,s.trail,trail): raise Wrong('such a life cannot be')
-        s.ears=lambda port:0; s.said=[]; s.mouth=lambda port,v:s.said.append((port,v)); s._h,s._s=HEAR(lambda w,p:s.ears(p)),SAY(lambda w,p,v:s.mouth(p,v)); s.r.hear,s.r.say=s._h,s._s; s.names,s.where,s.own,s.slot={}, {}, {}, {}; s.main=None; s.text=''
+        s.ears=lambda port:0; s.said=[]; s.mouth=lambda port,v:s.said.append((port,v)); s._h,s._s=HEAR(lambda w,p:s.ears(p)),SAY(lambda w,p,v:s.mouth(p,v)); s.r.hear,s.r.say=s._h,s._s; s.doors=doors.Doors(); s._a=ASK(lambda w,d,q,nq,a,na:s.doors.ask(d,q[:nq] if nq else [],a,na)); s.r.ask=s._a; s.names,s.where,s.own,s.slot={}, {}, {}, {}; s.main=None; s.text=''
     def join(s,op,a=0,b=0,c=0,k=0):
         n=s.L.af_join(s.shelf,OPS[op],k,a&NONE,b&NONE,c&NONE)
         if n==NONE: raise Wrong('the shelf of pieces is full' if s.shelf.n>=s.cap else f'these cannot be joined: {op}'+(' (the rows do not fit one another, or lie over one another)' if op in('FLOW','GROW') else ' (too big)'))
@@ -79,44 +82,97 @@ class Life:
         import hard; return hard.harden(s,names or list(s.names))
 # ---------------------------------------------------------------- text -> pieces
 BIN={ast.Add:'ADD',ast.Sub:'SUB',ast.Mult:'MUL',ast.FloorDiv:'DIV',ast.Mod:'MOD',ast.RShift:'SHR',ast.LShift:'SHL',ast.BitAnd:'AND',ast.BitOr:'OR',ast.BitXor:'XOR'}; CMP={ast.Lt:'LT',ast.LtE:'LE',ast.Eq:'EQ',ast.NotEq:'NE',ast.Gt:'LT',ast.GtE:'LE'}; W=r'[^\W\d]\w*'
-KEPT={'cell','to','let','while','if','else','try','keep','rest','hear','say','do','look','make','flow','grow','ticks','min','max','abs','at','and','or','not','with','within','in'}
+KEPT={'cell','to','let','while','if','else','try','keep','rest','hear','say','do','look','make','flow','grow','ticks','min','max','abs','at','and','or','not','with','in','each','expect','ask','elif','len'}; NUMS=doors.DOORS
 def gives(l):
     """PLACE OP VALUE, where OP stands outside all brackets"""
     d=0
     for i,c in enumerate(l):
         d+=(c in '([')-(c in ')]')
         if d==0 and (m:=re.match(r'(//=|>>=|<<=|[-+^*%&|]=|=(?!=))',l[i:])) and i and l[i-1] not in '<>!=': return None,l[:i],m[1],l[i+len(m[1]):]
-def read(text,**kw):
-    lines=[]; where={}; decl=[]; at=0; heads={}
+def gather(text,near=HERE,name='',seen=None,words=None):
+    """the lines of a text and of all it uses, each once; what stands in quotes is put aside"""
+    seen=set() if seen is None else seen; words={} if words is None else words; out=[]; whole=[text]
     for no,l in enumerate(text.split('\n'),1):
-        l=l.split('#')[0].rstrip()
-        if '\t' in l: raise Wrong(f'line {no}: a tab; use spaces')
-        if l.strip(): lines.append((no,len(l)-len(l.lstrip()),l.strip()))
-    def new(name,no,among):
-        if name in KEPT: raise Wrong(f'line {no}: the word `{name}` already means something')
-        if name in among or name in where or name in heads: raise Wrong(f'line {no}: there is already a `{name}`')
+        no=f'{no} of {name}' if name else no; i=0; t=''
+        while i<len(l):
+            c=l[i]
+            if c=='#': break
+            if c=='"' or (c=="'" and not(t and (t[-1].isalnum() or t[-1] in '_]'))):      # W' is a net the other way round, not a quote
+                v=''; i+=1
+                while i<len(l) and l[i]!=c:
+                    if l[i]=='\\' and i+1<len(l):
+                        i+=1
+                        if l[i] not in 'nt\\"\'': raise Wrong(f'line {no}: after \\ comes n, t, \\ or a quote')
+                        v+=dict(n='\n',t='\t').get(l[i],l[i])
+                    else: v+=l[i]
+                    i+=1
+                if i>=len(l): raise Wrong(f'line {no}: the quote is never closed')
+                t+=words.setdefault(v,f'_s{len(words)}_')
+            else: t+=c
+            i+=1
+        t=t.rstrip()
+        if '\t' in t: raise Wrong(f'line {no}: a tab; use spaces')
+        if not t.strip(): continue
+        ind=len(t)-len(t.lstrip()); t=t.strip()
+        if ind==0 and t.startswith('use '):
+            m=re.fullmatch(r'use\s+(_s\d+_)',t); f=next((v for v,k in words.items() if m and k==m[1]),None)
+            if f is None: raise Wrong(f'line {no}: it is written use "NAME"')
+            for d in (near,os.path.join(HERE,'lib')):
+                p=os.path.realpath(os.path.join(d,f if f.endswith('.af') else f+'.af'))
+                if os.path.exists(p): break
+            else: raise Wrong(f'line {no}: there is no {f}.af here nor in the library')
+            if p not in seen:
+                seen.add(p); a,b,_=gather(open(p,encoding='utf8').read(),os.path.dirname(p),os.path.basename(p),seen,words); out+=a; whole+=b
+        else: out.append((no,ind,t))
+    return out,whole,words
+def read(text,near=HERE,**kw):
+    lines,whole,words=gather(text,near); text='\n'.join(whole); said={k:v for v,k in words.items()}; where={}; decl=[]; at=0; heads={}; fixed_names={}
+    def fold(t,no):
+        def f(x):
+            if isinstance(x,ast.Constant) and type(x.value) is int: return x.value
+            if isinstance(x,ast.Name) and x.id in fixed_names: return fixed_names[x.id]
+            if isinstance(x,ast.Name) and len(said.get(x.id,''))==1: return ord(said[x.id])
+            if isinstance(x,ast.UnaryOp) and isinstance(x.op,ast.USub): return -f(x.operand)
+            if isinstance(x,ast.BinOp) and type(x.op) in BIN and not isinstance(x.op,(ast.LShift,)):
+                a,b=f(x.left),f(x.right); k=BIN[type(x.op)]
+                if b==0 and k in('DIV','MOD'): return 0
+                return dict(ADD=a+b,SUB=a-b,MUL=a*b,DIV=a//b if b else 0,MOD=a%b if b else 0,SHR=a>>(b&31),AND=a&b,OR=a|b,XOR=a^b)[k]
+            raise Wrong(f'line {no}: this must be a number known beforehand')
+        try: v=f(ast.parse(t.strip(),mode='eval').body)
+        except (SyntaxError,ValueError): raise Wrong(f'line {no}: I cannot read `{t}`') from None
+        if not -2**31<=v<2**32: raise Wrong(f'line {no}: {v} does not fit into a cell')
+        return v
+    def new(name,no,among=None):      # what is a piece's own goes before what everyone has; so a library never trips over the names of its user
+        if name in KEPT or keyword.iskeyword(name) or name in OPS or name in NUMS or re.fullmatch(r'_s\d+_',name): raise Wrong(f'line {no}: the word `{name}` already means something')
+        if name in among if among is not None else name in where or name in heads or name in fixed_names: raise Wrong(f'line {no}: there is already a `{name}`')
     for no,ind,l in lines:
         if ind: continue
-        if l.startswith('cell '):
-            m=re.fullmatch(rf'cell\s+({W})(?:\[(\d+)\])?(?:\s*=\s*(.+))?',l)
+        if m:=re.fullmatch(rf'name\s+({W})\s*=\s*(.+)',l): new(m[1],no); fixed_names[m[1]]=fold(m[2],no)
+        elif l.startswith('cell '):
+            m=re.fullmatch(rf'cell\s+({W})(?:\[([^\]]+)\])?(?:\s*=\s*(.+))?',l)
             if not m: raise Wrong(f'line {no}: a cell is written `cell NAME`, `cell NAME[HOW MANY]`, and `= numbers` after it if it is not born 0')
-            new(m[1],no,()); n=int(m[2]) if m[2] else None
-            if n==0: raise Wrong(f'line {no}: a row of no cells')
-            try: v=[int(x,0) for x in m[3].split()] if m[3] else []
-            except ValueError: raise Wrong(f'line {no}: only whole numbers, with spaces between them')
+            new(m[1],no); n=fold(m[2],no) if m[2] else None
+            if n is not None and not 0<n<1<<30: raise Wrong(f'line {no}: a row of no cells')
+            if (m[3] or '') in said:
+                v=[len(said[m[3]])]+[ord(c) for c in said[m[3]]]; n=n or len(v)
+                if len(v)>n: raise Wrong(f'line {no}: this text needs {len(v)} cells')
+                v+=[0]*(n-len(v))
+            else:
+                try: v=[int(x,0) if x not in fixed_names else fixed_names[x] for x in m[3].split()] if m[3] else []
+                except ValueError: raise Wrong(f'line {no}: only whole numbers, with spaces between them, or a text in quotes')
             if len(v)>1 and len(v)!=(n or 1): raise Wrong(f'line {no}: {len(v)} numbers for {n or 1} cells')
             if any(not -2**31<=x<2**31 for x in v): raise Wrong(f'line {no}: a cell holds -2147483648 to 2147483647')
             where[m[1]]=(at,n); decl.append((at,n or 1,v)); at+=n or 1
         else:
             m=re.fullmatch(rf'to\s+({W})\s*(?:\((.*)\))?\s*:',l)
-            if not m: raise Wrong(f'line {no}: at the edge stands only `cell ...` or `to NAME:`')
-            new(m[1],no,()); args=[]
+            if not m: raise Wrong(f'line {no}: at the edge stands only `cell ...`, `name ... = ...`, `use "..."` or `to NAME:`')
+            new(m[1],no); args=[]
             for a in filter(None,map(str.strip,(m[2] or '').split(','))):
-                q=re.fullmatch(rf'(&?)({W})(?:\[(\d+)\])?',a)
-                if not q or (q[3] and not q[1]): raise Wrong(f'line {no}: what is handed over is written NAME for a number, &NAME for a place, &NAME[HOW MANY] for a row')
+                q=re.fullmatch(rf'(&?)({W})(?:\[([^\]]*)\])?',a)
+                if not q or (q[3] is not None and not q[1]): raise Wrong(f'line {no}: what is handed over is written NAME for a number, &NAME for a place, &NAME[HOW MANY] for a row, &NAME[] for a row of any length')
                 if q[2] in [x[0] for x in args]: raise Wrong(f'line {no}: two called {q[2]}')
-                new(q[2],no,()); args.append((q[2],bool(q[1]),int(q[3]) if q[3] else None))
-            if len(args)>16: raise Wrong(f'line {no}: no more than 16 can be handed over')
+                new(q[2],no,[x[0] for x in args]); args.append((q[2],bool(q[1]),None if q[3] is None else -1 if not q[3].strip() else fold(q[3],no)))
+            if sum(1+(x[2]==-1) for x in args)>16: raise Wrong(f'line {no}: no more than 16 can be handed over (a row of any length counts twice)')
             heads[m[1]]=(no,args)
     if not heads: raise Wrong('nothing is done here: there is no `to NAME:`')
     slots={}; body_of={}; cur=None
@@ -124,17 +180,28 @@ def read(text,**kw):
         if ind==0: cur=re.match(rf'to\s+({W})',l)[1] if l.startswith('to ') else None
         elif cur is None: raise Wrong(f'line {no}: it stands inside nothing')
         else: body_of.setdefault(cur,[]).append((no,ind,l))
+    for no,ind,l in lines:
+        for k in re.findall(r'_s\d+_',l) if ind else ():
+            if k not in where: v=[len(said[k])]+[ord(c) for c in said[k]]; where[k]=(at,len(v)); decl.append((at,len(v),v)); at+=len(v)
     order=list(heads)
     for h in order:         # a piece that calls itself, or one further down, is reached through a hidden cell that holds its number
         if h not in body_of: raise Wrong(f'line {heads[h][0]}: {h} does nothing')
         for no,_,l in body_of[h]:
             for g in order[order.index(h):]:
                 if g not in slots and re.search(rf'(?<!\w){re.escape(g)}(?!\w)',l): slots[g]=at; at+=1
+    wants={}                # how many cells of its own each piece needs, known before any is made: then a piece that calls itself takes no more than that
+    for h,(no,args) in heads.items():
+        n=sum(1+(x[2]==-1) for x in args); had=set()
+        for no,_,l in body_of[h]:
+            if m:=re.match(rf'let\s+({W})(?:\[([^\]]+)\])?',l): n+=fold(m[2],no) if m[2] else 1; had|=set() if m[2] else {m[1]}
+            elif (m:=re.match(rf'each\s+({W})\s',l)) and m[1] not in had|{x[0] for x in args}: had.add(m[1]); n+=1
+        wants[h]=n
     L=Life(max(at,1),**kw); L.where=where; L.text=text; L.slot=slots; J=L.join
     for a,n,v in decl:
         for i in range(n if v else 0): L.m[a+i]=v[i%len(v)]
     for h in order:
-        args=heads[h][1]; loc={a:(i,n,ref) for i,(a,ref,n) in enumerate(args)}; top=[len(args)]; lazy=bool(args)
+        args=heads[h][1]; loc={}; top=[0]
+        for a_,ref_,n_ in args: loc[a_]=(top[0],n_,ref_); top[0]+=1+(n_==-1)
         def fixed(x,no,what='a number'):
             if isinstance(x,ast.UnaryOp) and isinstance(x.op,ast.USub): x,sg=x.operand,-1
             else: sg=1
@@ -149,7 +216,7 @@ def read(text,**kw):
             elif name in where: (a,n),ref=where[name],None
             else: raise Wrong(f'line {no}: nobody here is called `{name}`')
             if isinstance(x,ast.Name):
-                if n and not whole: raise Wrong(f'line {no}: {name} is a row of {n} cells; say which one, as {name}[0]')
+                if n and not whole: raise Wrong(f'line {no}: {name} is a row{f" of {n} cells" if n>0 else ""}; say which one, as {name}[0]')
                 if ref: return J('REF',J('LOC',a),J('NUM',0),n or 1)
                 return J('LOC' if ref is not None else 'CELL',a)
             if not n: raise Wrong(f'line {no}: {name} is one cell, not a row')
@@ -158,7 +225,7 @@ def read(text,**kw):
                     if not 0<=x.slice.value<n: raise Wrong(f'line {no}: {name} has the cells 0 to {n-1}')
                     return J('CELL' if ref is None else 'LOC',a+x.slice.value)
                 return J('AT' if ref is None else 'LAT',a,e(x.slice,no),n)
-            return J('REF',J('LOC',a),e(x.slice,no),n)
+            return J('REF',J('LOC',a),e(x.slice,no),n) if n>0 else J('REF',J('LOC',a),J('MOD',e(x.slice,no),J('LOC',a+1)),1<<30)
         def e(x,no):
             if isinstance(x,ast.Constant) or (isinstance(x,ast.UnaryOp) and isinstance(x.op,ast.USub) and isinstance(x.operand,ast.Constant)): return J('NUM',fixed(x,no))
             if isinstance(x,ast.UnaryOp):
@@ -167,7 +234,10 @@ def read(text,**kw):
             if isinstance(x,ast.Name):
                 if x.id=='ticks': return J('TICKS')
                 if x.id in heads and x.id not in loc: return J('NUM',L.names[x.id]) if x.id in L.names else J('CELL',slots[x.id])
-                if x.id in OPS: return J('NUM',OPS[x.id])
+                if x.id in OPS or x.id in NUMS or (x.id in fixed_names and x.id not in loc): return J('NUM',(OPS if x.id in OPS else NUMS if x.id in NUMS else fixed_names)[x.id])
+                if x.id in said:
+                    if len(said[x.id])!=1: raise Wrong(f'line {no}: a text is a row, not a number; only a single letter stands for its number')
+                    return J('NUM',ord(said[x.id]))
                 return spot(x,no)
             if isinstance(x,ast.Subscript): return spot(x,no)
             if isinstance(x,ast.BinOp):
@@ -190,19 +260,33 @@ def read(text,**kw):
                     for y in a[1:]: n=J(f.upper(),n,e(y,no))
                     return n
                 if f=='abs' and len(a)==1: y=e(a[0],no); return J('MAX',y,J('SUB',J('NUM',0),y))
+                if f=='len' and len(a)==1 and isinstance(a[0],ast.Name): return span(a[0],no)[1]
                 if f=='at' and len(a)==1: return address(a[0],no)
-                if f in heads: raise Wrong(f'line {no}: {f} is a doing, not a value; hand it a place (&) to leave its answer in')
+                if f in heads: raise Wrong(f'line {no}: {f} is a doing, not a value; hand it a place to leave its answer in, or write PLACE = {f}(...) on a line of its own')
             raise Wrong(f'line {no}: not a value: {ast.unparse(x)}')
         def address(x,no):
             if isinstance(x,ast.Name) and x.id in loc and loc[x.id][2]: return J('LOC',loc[x.id][0])
             if isinstance(x,ast.Name) and ((x.id in loc and loc[x.id][1]) or (x.id in where and where[x.id][1])): x=ast.Subscript(x,ast.Constant(0))
             return J('ADR',spot(x,no))
+        def span(x,no):       # address and length of a row: NAME, or NAME[FROM:HOW MANY], which stays inside NAME
+            if isinstance(x,ast.Subscript) and isinstance(x.slice,ast.Slice):
+                if not x.slice.lower or not x.slice.upper or x.slice.step: raise Wrong(f'line {no}: a part of a row is NAME[FROM:HOW MANY]')
+                a,n=span(x.value,no); z=J('NUM',0); f=J('MIN',J('MAX',e(x.slice.lower,no),z),n); return J('ADD',a,f),J('MIN',J('MAX',e(x.slice.upper,no),z),J('SUB',n,f))
+            if isinstance(x,ast.Name) and (x.id in loc or x.id in where):
+                n=(loc[x.id] if x.id in loc else where[x.id])[1]; return address(x,no),J('LOC',loc[x.id][0]+1) if n==-1 else J('NUM',n or 1)
+            return J('ADR',spot(x,no)),J('NUM',1)
         def parse(t,no):
             try: return ast.parse(t.strip(),mode='eval').body
             except (SyntaxError,ValueError): raise Wrong(f'line {no}: I cannot read `{t.strip()}`') from None
-        val=lambda t,no: e(parse(t,no),no); place=lambda t,no: spot(parse(t,no),no)
+        val=lambda t,no: e(parse(t,no),no); place=lambda t,no: spot(mine(parse(t,no),no),no)
+        def mine(x,no):
+            y=x.value if isinstance(x,ast.Subscript) else x
+            if isinstance(y,ast.Name) and y.id in said: raise Wrong(f'line {no}: a text in quotes is not to be written on')
+            return x
         def row(t,no):
-            m=re.fullmatch(rf'({W})(?:\[(.+):\s*(\d+)\s*\])?',t.strip()); 
+            x=parse(t,no); b=x.value if isinstance(x,ast.Subscript) and isinstance(x.slice,ast.Slice) else x
+            if isinstance(b,ast.Name) and (b.id in loc or b.id in where) and ((loc[b.id] if b.id in loc else where[b.id])[1]==-1 or (b is not x and not isinstance(x.slice.upper,ast.Constant))): a,n=span(x,no); return J('RREF',a,n,1,k=1)
+            m=re.fullmatch(rf'({W})(?:\[(.+):\s*(\d+)\s*\])?',t.strip())
             if not m or not(m[1] in loc or m[1] in where): raise Wrong(f'line {no}: `{t.strip()}` is no row; a row is NAME, or NAME[FROM:HOW MANY]')
             name=m[1]; a,n=(loc[name][0],loc[name][1]) if name in loc else where[name]; ref=loc[name][2] if name in loc else None; n=n or 1
             if m[2]:
@@ -213,17 +297,21 @@ def read(text,**kw):
         def handed(g,t,no):
             a=parse('_('+t+')',no).args if t.strip() else []; want=heads[g][1] if g else [(None,False,None)]*len(a)
             if len(a)!=len(want): raise Wrong(f'line {no}: {g} wants {len(want)} things handed over, not {len(a)}')
-            v=[address(x,no) if w[1] else e(x,no) for x,w in zip(a,want)]; n=NONE
+            v=[y for x,w in zip(a,want) for y in (span(x,no) if w[2]==-1 else [address(x,no)] if w[1] else [e(x,no)])]; n=NONE
             for x,w in zip(a,want):
-                if w[1] and w[2]:
+                if w[1] and w[2] and w[2]>0:
                     nm=x.id if isinstance(x,ast.Name) else None; have=(loc[nm][1] if nm in loc else where.get(nm,(0,0))[1]) if nm else None
-                    if nm and have!=w[2]: raise Wrong(f'line {no}: {g} wants a row of {w[2]} cells, {nm} has {have or 1}')
+                    if nm and have!=w[2]: raise Wrong(f'line {no}: {g} wants a row of {w[2]} cells, {nm} has {"any number" if have==-1 else have or 1}')
             for y in v[::-1]: n=J('ARG',y,n)
             return n,len(v)
         ls=body_of[h]
-        def block(i,ind):
+        def call(g,t,no):
+            a,n=handed(g,t,no); own=L.own.get(g)
+            if g in L.names and not own: return L.names[g]
+            return J('CALL',J('NUM',L.names[g]) if g in L.names else J('CELL',slots[g]),a,wants[g])
+        def block(i,ind,one=False):
             out=[]
-            while i<len(ls) and ls[i][1]==ind:
+            while i<len(ls) and ls[i][1]==ind and not(one and out):
                 no,_,l=ls[i]; i+=1
                 def body(i): 
                     if i>=len(ls) or ls[i][1]<=ind: raise Wrong(f'line {no}: nothing stands inside')
@@ -232,22 +320,42 @@ def read(text,**kw):
                     if m:=re.fullmatch(r'while\s+(.*):',l): c=val(m[1],no); b,i=body(i); out.append(J('AGAIN',c,b))
                     elif m:=re.fullmatch(r'if\s+(.*):',l):
                         c=val(m[1],no); b,i=body(i); z=J('NOP')
-                        if i<len(ls) and ls[i][1]==ind and ls[i][2]=='else:': no=ls[i][0]; i+=1; z,i=body(i)
+                        if i<len(ls) and ls[i][1]==ind and ls[i][2].startswith('elif '): ls[i]=(ls[i][0],ind,ls[i][2][2:]); z,i=block(i,ind,True)
+                        elif i<len(ls) and ls[i][1]==ind and ls[i][2]=='else:': no=ls[i][0]; i+=1; z,i=body(i)
                         out.append(J('IF',c,b,z))
                     elif m:=re.fullmatch(r'try(?:\s+(\S.*?)\s+ticks)?(?:\s+within\s+(.+))?:',l):
                         lim=J('BOUND',val(m[1] or '0',no),row(m[2],no) if m[2] else NONE) if m[1] or m[2] else NONE; b,i=body(i)
                         if not(i<len(ls) and ls[i][1]==ind and ls[i][2].startswith('keep if ')): raise Wrong(f'line {no}: a try ends with `keep if ...`')
                         out.append(J('TRY',b,val(ls[i][2][8:],ls[i][0]),lim)); i+=1
+                    elif m:=re.fullmatch(rf'each\s+({W})\s+below\s+(.*):',l):
+                        if m[1] in loc:
+                            if loc[m[1]][1] or loc[m[1]][2]: raise Wrong(f'line {no}: {m[1]} is taken')
+                        else: new(m[1],no,loc); loc[m[1]]=(top[0],None,False); top[0]+=1
+                        c=J('LOC',loc[m[1]][0]); w=J('LT',c,val(m[2],no)); b,i=body(i); out+=[J('SET',c,J('NUM',0)),J('AGAIN',w,J('THEN',b,J('INC',c,J('NUM',1))))]
+                    elif l.startswith('expect '): out.append(J('IF',val(l[7:],no),J('NOP'),J('SAY',J('NUM',int(str(no).split()[0])),J('NUM',doors.EXPECT))))
+                    elif m:=re.fullmatch(r'ask\s+(\S+|\(.*?\))(?:\s+with\s+(.+?))?(?:\s+into\s+(.+))?',l):
+                        if not(m[2] or m[3]): raise Wrong(f'line {no}: it is written ask DOOR with ROW into ROW, or one of the two')
+                        if m[3] and m[3].strip() in said: raise Wrong(f'line {no}: a text in quotes is not to be written on')
+                        out.append(J('ASK',row(m[2],no) if m[2] else NONE,val(m[1],no),row(m[3],no) if m[3] else NONE))
                     elif l=='rest': out.append(J('NOP'))
-                    elif m:=re.fullmatch(rf'let\s+({W})(?:\[(\d+)\])?(?:\s*=\s*(.+))?',l):
-                        new(m[1],no,loc); n=int(m[2]) if m[2] else None
-                        if n==0 or (n and m[3]) or top[0]+(n or 1)>256: raise Wrong(f'line {no}: a piece may have 256 cells of its own; a row of them is born 0')
+                    elif m:=re.fullmatch(rf'let\s+({W})(?:\[([^\]]+)\])?(?:\s*=\s*(.+))?',l):
+                        new(m[1],no,loc); n=fold(m[2],no) if m[2] else None
+                        if (n is not None and n<1) or (n and m[3]) or top[0]+(n or 1)>256: raise Wrong(f'line {no}: a piece may have 256 cells of its own; a row of them is born 0')
                         v=val(m[3] or '0',no); a=top[0]; top[0]+=n or 1; loc[m[1]]=(a,n,False)
                         if n: 
                             for q in range(n): out.append(J('SET',J('LOC',a+q),J('NUM',0)))
                         else: out.append(J('SET',J('LOC',a),v))
+                    elif (m:=re.fullmatch(r'hear\s+(.*)',l)) and ' from ' not in l: out.append(J('ASK',NONE,J('NUM',NUMS['TALK']),row(m[1],no)))
                     elif m:=re.fullmatch(r'hear\s+(.*)\s+from\s+(.*)',l): out.append(J('HEAR',place(m[1],no),val(m[2],no)))
                     elif m:=re.fullmatch(r'say\s+(.*)\s+to\s+(.*)',l): out.append(J('SAY',val(m[1],no),val(m[2],no)))
+                    elif m:=re.fullmatch(r'say\s+(.*)',l):
+                        for x in parse('_('+m[1]+')',no).args:
+                            k=x.value if isinstance(x,ast.Subscript) and isinstance(x.slice,ast.Slice) else x; k=(loc.get(k.id) or where.get(k.id) or (0,0)) if isinstance(k,ast.Name) else (0,0)
+                            if k[1]: 
+                                if isinstance(x,ast.Subscript): raise Wrong(f'line {no}: only a whole text can be said')
+                                out.append(J('ASK',row(ast.unparse(x),no),J('NUM',NUMS['TALK']),NONE))
+                            else: out.append(J('SAY',e(x,no),J('NUM',doors.NUMBER)))
+                        out.append(J('SAY',J('NUM',10),J('NUM',doors.LETTER)))
                     elif m:=re.fullmatch(r'do\s+(.*?)\s+with\s+(.*)',l): a,n=handed(None,m[2],no); out.append(J('CALL',val(m[1],no),a,256 if n<=16 else n))
                     elif m:=re.fullmatch(r'do\s+(.*)',l): out.append(J('DO',val(m[1],no)))
                     elif m:=re.fullmatch(r'look\s+(.*)\s+at\s+(.*)\s+part\s+(.*)',l): out.append(J('LOOK',place(m[1],no),val(m[2],no),val(m[3],no)))
@@ -260,9 +368,10 @@ def read(text,**kw):
                         out.append(J('GROW',row(m[1],no),row(m[2],no),row(m[3],no),k=int(m[4])))
                     elif m:=re.fullmatch(r'(.*?)\s*<->\s*(.*)',l): out.append(J('SWAP',place(m[1],no),place(m[2],no)))
                     elif (m:=re.fullmatch(rf'({W})\s*(?:\((.*)\))?',l)) and m[1] in heads:
-                        g=m[1]; a,n=handed(g,m[2] or '',no); own=L.own.get(g)
-                        if g in L.names and not own: out.append(L.names[g])
-                        else: out.append(J('CALL',J('NUM',L.names[g]) if g in L.names else J('CELL',slots[g]),a,own[1] if own else 256))
+                        out.append(call(m[1],m[2] or '',no))
+                    elif (m:=gives(l)) and m[2]=='=' and (q:=re.fullmatch(rf'\s*({W})\s*\((.*)\)\s*',m[3])) and q[1] in heads and isinstance(parse(m[3],no),ast.Call):
+                        if not heads[q[1]][1] or not heads[q[1]][1][-1][1]: raise Wrong(f'line {no}: {q[1]} has no place (&) last, so it gives no answer')
+                        mine(parse(m[1],no),no); out.append(call(q[1],(q[2]+', ' if q[2].strip() else '')+m[1].strip(),no))
                     elif m:=gives(l):
                         t,o=place(m[1],no),m[2]; v=val(m[3],no); out.append(J({'+=':'INC','-=':'DEC','^=':'MIX'}[o],t,v) if o in('+=','-=','^=') else J('SET',t,v if o=='=' else J({'*=':'MUL','//=':'DIV','%=':'MOD','>>=':'SHR','<<=':'SHL','&=':'AND','|=':'OR'}[o],t,v)))
                     else: raise Wrong(f'line {no}: I do not know what this does: {l}')
@@ -273,12 +382,13 @@ def read(text,**kw):
         n,i=block(0,ls[0][1])
         if i<len(ls): raise Wrong(f'line {ls[i][0]}: it stands too far out')
         L.names[h]=n
+        assert top[0]==wants[h],(h,top[0],wants[h])
         if top[0]: L.own[h]=(args,top[0])
         if h in slots: L.m[slots[h]]=n
     L.main='live' if 'live' in L.names else order[-1]; return L
 # ---------------------------------------------------------------- pieces -> text
 def show(L,n,indent=1):
-    own={v:k for k,v in L.names.items() if v!=n}; cells={a+i:(k if c is None else f'{k}[{i}]') for k,(a,c) in L.where.items() for i in range(c or 1)}; rows={(a,c):k for k,(a,c) in L.where.items()}; slot={v:k for k,v in L.slot.items()}; SIGN=dict(ADD='+',SUB='-',MUL='*',DIV='//',MOD='%',SHL='<<',SHR='>>',AND='&',OR='|',XOR='^',LT='<',LE='<=',EQ='==',NE='!=')
+    own={v:k for k,v in L.names.items() if v!=n}; cells={a+i:(k if c is None else f'{k}[{i}]') for k,(a,c) in L.where.items() for i in range(c or 1)}; rows={(a,c):k for k,(a,c) in L.where.items()}; rows|={(a,c):'"'+''.join({10:'\\n',9:'\\t',34:'\\"',92:'\\\\'}.get(x,chr(x)) for x in L.m[a+1:a+c])+'"' for k,(a,c) in L.where.items() if re.fullmatch(r'_s\d+_',k)}; slot={v:k for k,v in L.slot.items()}; SIGN=dict(ADD='+',SUB='-',MUL='*',DIV='//',MOD='%',SHL='<<',SHR='>>',AND='&',OR='|',XOR='^',LT='<',LE='<=',EQ='==',NE='!=')
     def v(n):
         p=L.p[n]; o=NAME[p.op]
         if o=='NUM': return own.get(p.a,str(C.c_int32(p.a).value)) if NAME.get(L.p[p.a].op if p.a<L.shelf.n else -1) in DOES and p.a in own and False else str(C.c_int32(p.a).value)
@@ -291,7 +401,7 @@ def show(L,n,indent=1):
         if o=='ADR': return f'at({v(p.a)})'
         if o in('MIN','MAX'): return f'{o.lower()}({v(p.a)}, {v(p.b)})'
         return f'({v(p.a)} {SIGN[o]} {v(p.b)})'
-    def R(n): p=L.p[n]; o=NAME[p.op]; return rows.get((p.a,p.c),rows.get((p.a,None)) if p.c==1 else None) or f'cells{p.a}[0:{p.c}]' if o=='ARR' else f'own{p.a}[0:{p.c}]' if o=='LARR' else f'there({v(p.a)})[0:{p.c}]'
+    def R(n): p=L.p[n]; o=NAME[p.op]; return rows.get((p.a,p.c),rows.get((p.a,None)) if p.c==1 else None) or f'cells{p.a}[0:{p.c}]' if o=='ARR' else f'own{p.a}[0:{p.c}]' if o=='LARR' else f'there({v(p.a)})[0:{v(p.b) if p.k else p.c}]'
     out=[]
     def d(n,t):
         p=L.p[n]; o=NAME[p.op]; w=lambda s: out.append('    '*t+s)
@@ -306,6 +416,7 @@ def show(L,n,indent=1):
         elif o=='TRY': b=L.p[p.c] if p.c!=NONE else None; w('try'+(f' {v(b.a)} ticks' if b and v(b.a)!='0' else '')+(f' within {R(b.b)}' if b and b.b!=NONE else '')+':'); d(p.a,t+1); w(f'keep if {v(p.b)}')
         elif o=='HEAR': w(f'hear {v(p.a)} from {v(p.b)}')
         elif o=='SAY': w(f'say {v(p.a)} to {v(p.b)}')
+        elif o=='ASK': w(f'ask {v(p.b)}'+(f' with {R(p.a)}' if p.a!=NONE else '')+(f' into {R(p.c)}' if p.c!=NONE else ''))
         elif o=='NOP': w('rest')
         elif o=='DO': w(f'do {v(p.a)}')
         elif o=='CALL':
@@ -319,19 +430,48 @@ def show(L,n,indent=1):
         elif o=='FLOW': w(f"flow {R(p.a)} += {R(p.b)}{chr(39) if p.k&32 else ''} * {R(p.c)} >> {p.k&31}")
         else: w(f'grow {R(p.a)} += {R(p.b)} * {R(p.c)} >> {p.k&31}')
     d(n,indent); return '\n'.join(out)
+def given(a,word,many=False):
+    if word not in a: return () if many else None
+    i=a.index(word)
+    if i+1>=len(a): raise Wrong(f'{word} what?')
+    return tuple(x for x in a[i+1].split(',') if x) if many else a[i+1]
 def main(a):
-    if len(a)<2 or a[0] not in('run','back','new','show','cells'): print(__doc__); return 2
-    what,f=a[:2]; kept=f+'.life'; text=open(f,encoding='utf8').read()
+    if len(a)<2 or a[0] not in('run','back','new','show','cells','check','test'): print(__doc__); return 2
+    what,f=a[:2]; kept=f+'.life'; raw=open(f,encoding='utf8').read(); near=os.path.dirname(os.path.abspath(f)); js='--json' in a
     if what=='new':
         if os.path.exists(kept): os.replace(kept,kept+'.old')
         print('a new life begins with the next run'); return 0
-    L=Life.wake(kept) if os.path.exists(kept) else read(text)
+    if what in('check','test'):
+        import json; found=[]
+        try: L=read(raw,near)
+        except Wrong as w: m=re.match(r'line (\d+)(?: of (\S+))?: (.*)',str(w),re.S); found=[dict(file=m[2] or os.path.basename(f),line=int(m[1]),what=m[3]) if m else dict(file=os.path.basename(f),line=0,what=str(w))]; L=None
+        tests=[k for k in L.names if k.startswith('test')] if L and what=='test' else []
+        for k in tests:
+            L=read(raw,near); L.mouth=lambda port,v,k=k: found.append(dict(file=os.path.basename(f),line=v,test=k,what='this was expected and is not so')) if port==doors.EXPECT else None
+            L.start(k)
+            if L.go(10**8): found.append(dict(file=os.path.basename(f),line=0,test=k,what='never ends (100,000,000 ticks)'))
+            if L.r.slips: found.append(dict(file=os.path.basename(f),line=0,test=k,what=f'{L.r.slips} times something was left out (no such piece, or too many calls within calls)'))
+        if js: print(json.dumps(dict(ok=not found,tests=len(tests),wrong=found),ensure_ascii=False))
+        else:
+            for x in found: print(f"{x['file']}:{x['line']}: {x['what']}"+(f" ({x['test']})" if 'test' in x else ''))
+            if not found: print(f'well: {len(tests)} tests' if what=='test' else 'well')
+        return 1 if found else 0
+    L=Life.wake(kept) if os.path.exists(kept) else read(raw,near); text='\n'.join(gather(raw,near)[1]) if L.text!=raw else raw
     if L.text!=text: print(f'The text has changed since this life was born; the life goes on as it was. To begin again from the text: new {f}')
     if what=='run':
-        t=int(a[a.index('--ticks')+1]) if '--ticks' in a else None; L.mouth=lambda port,v: print(f'says to {port}: {v}',flush=True)
+        t=int(a[a.index('--ticks')+1]) if '--ticks' in a else None; say=lambda t: print(t,end='',flush=True)
+        def line():
+            l=sys.stdin.readline(); return l.rstrip('\r\n') if l else None
+        def mouth(port,v):
+            if port==doors.EXPECT: print(f'line {v}: this was expected and is not so',file=sys.stderr)
+            elif port==doors.NUMBER: say(str(v))
+            elif port==doors.LETTER: say(chr(v) if 0<=v<0x110000 and not 0xd800<=v<0xe000 else '?')
+            else: print(f'says to {port}: {v}',flush=True)
+        L.mouth=mouth
+        try: L.doors=doors.Doors(given(a,'--allow',True),given(a,'--in') or near,say,line,int(given(a,'--port') or 0),given(a,'--hosts',True),given(a,'--mail'),given(a,'--name'))
+        except ValueError as w: raise Wrong(str(w)) from None
         def ear(port):
-            l=sys.stdin.readline()
-            try: return int(l)
+            try: return int(line() or 0)
             except ValueError: return 0
         L.ears=ear
         if '--hard' in a: L.harden()
@@ -339,12 +479,13 @@ def main(a):
         more=True; last=time.time()
         try:
             while more and t!=0:
-                s=min(t,1<<24) if t is not None else 1<<24; more=L.go(s); t=None if t is None else t-s
+                s=min(t,1<<20) if t is not None else 1<<20; more=L.go(s); t=None if t is None else t-s
                 if time.time()-last>10: L.save(kept); last=time.time()
         except KeyboardInterrupt: pass
-        L.save(kept); print('still going, kept' if more else 'done',f'| {L.r.ticks} ticks')
-    elif what=='back': ok=L.undo(); print('came back' if ok else 'cannot: nothing stands to be undone, or something was said or heard since, or it is too long ago; nothing was touched'); L.save(kept); return 0 if ok else 1
-    elif what=='cells': [print(k,'=',L[k]) for k in L.where]
+        if L.r.slips: print(f'{L.r.slips} times something was left out: a call to what is no piece, or too many calls within calls, or rows that lie over one another',file=sys.stderr)
+        L.save(kept); print('still going, kept' if more else 'done',f'| {L.r.ticks} ticks',file=sys.stderr)
+    elif what=='back': ok=L.undo(); print('came back' if ok else 'cannot: nothing stands to be undone, or something was said, heard or asked since, or it is too long ago; nothing was touched'); L.save(kept); return 0 if ok else 1
+    elif what=='cells': [print(k,'=',L[k]) for k in L.where if not re.fullmatch(r'_s\d+_',k)]
     else:
         for k in (a[2:] or L.names): print(f'to {k}:\n{show(L,L.names[k])}\n')
     return 0

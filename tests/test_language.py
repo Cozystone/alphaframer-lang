@@ -24,7 +24,7 @@ check('membrane: an endless try comes back',after_try('while 1:|    x += 1',head
 L=read('cell r\nto fact(n, &out):\n    let below\n    if n < 2:\n        out = 1\n    else:\n        fact(n - 1, below)\n        out = n * below\nto live:\n    fact(10, r)\n'); L.do('live'); check('a piece that calls itself',L['r']==3628800)
 L=read('cell a[3] = 1 2 3\ncell b[3] = 10 20 30\ncell s\ncell t\nto total(&r[3], &out):\n    let i\n    out = 0\n    while i < 3:\n        out += r[i]\n        i += 1\nto live:\n    total(a, s)\n    total(b, t)\n'); L.do('live'); check('one skill, two places',(L['s'],L['t'])==(6,60))
 L=read('cell x = 5\ncell y\ncell z\nto live:\n    if 0 < x < 3:\n        y = 1\n    z = min(3, 2, 1) + (x == 5 and not y) * 10\n'); L.do('live'); check('chained comparing, many to min, and / not',(L['y'],L['z'])==(0,11))
-bad=['x = y / 2','x = 1.5','x = 4294967297','x = zz','foo x','x = (','if x:','live(3)','x = a[9]','keep if 3','x = a','a[0][1] = 2','let x','hear 3 from 0','flow a += a * a >> 3','x = y if x else 2','while x','try:']; n=0
+bad=['x = y / 2','x = 1.5','x = 4294967297','x = zz','foo x','x = (','if x:','live(3)','x = a[9]','keep if 3','x = a','a[0][1] = 2','let min','hear 3 from 0','flow a += a * a >> 3','x = y if x else 2','while x','try:']; n=0
 for b in bad:
     try: read(f'cell x\ncell y\ncell a[3]\nto live:\n    {b}\n')
     except Wrong as w: n+=str(w).startswith('line 5: ')

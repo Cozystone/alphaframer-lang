@@ -1,0 +1,26 @@
+# A life that can sort shows another how.
+use "share"
+use "num"
+cell out[1200]
+cell letter[1300]
+cell many
+cell home
+
+to tied:
+    home += 1
+
+to live:
+    many = share_write(tied, out)
+    expect many == -1
+    many = share_write(sort, out)
+    say "the skill has ", many, " parts"
+    letter[0] = 5
+    letter[1] = 'p'
+    letter[2] = 'u'
+    letter[3] = 'p'
+    letter[4] = 'i'
+    letter[5] = '\n'
+    each i below out[0]:
+        letter[0] += 1
+        letter[letter[0]] = out[1 + i]
+    ask POST with letter

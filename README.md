@@ -1,6 +1,6 @@
 # Alphaframer
 
-The language ATANOR is made of. v0.2, 2027-01-02. Early: everything may still change except the promises below.
+The language ATANOR is made of. v0.3, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
 
 Languages so far are written by people, for people, for a program that is started and ends. Alphaframer is for something that goes on living and learning.
 
@@ -15,6 +15,8 @@ Languages so far are written by people, for people, for a program that is starte
 | Learning lives in another library | `flow` and `grow` are ordinary doings |
 | Two machines give two answers | Whole numbers only: the same life gives the same bits |
 | A program cannot see itself | `look` reads a piece, `make` joins a new one, `do` lives it |
+| A program may do whatever its user may | A life reaches the world only through doors, and only whoever runs it opens them: files of one folder, the net, a screen, other lives |
+| Skills are copied as text, and break elsewhere | A piece that works on what it is handed goes to another life as a row of numbers, and is the same piece there |
 | Safe means slow | Pieces can be hardened into machine code that does the same to the last bit, trail and ticks too |
 
 ## A taste
@@ -38,15 +40,16 @@ to live:
     say sum to 0
 ```
 
-Doings: `+= -= ^= = <->` and `*= //= %= <<= >>= &= |=`, `while`, `if/else`, `try .. ticks within ..` / `keep if`, `let`, `hear .. from`, `say .. to`, `flow y += W * x >> 12`, `grow W += e * x >> 16`, `look`, `make`, `do`, `rest`.
-Values: whole numbers of 32 bits that wrap round, `+ - * // % << >> & | ^`, comparing (also `0 < x < 3`), `and or not`, `min max abs`, `ticks`, `at(place)`. Dividing by 0 gives 0. An index reckoned at run time wraps round its row.
-
 ```
 python af.py run examples/learn.af          keeps the life in examples/learn.af.life
 python af.py back examples/learn.af         undoes the last run
 python af.py show examples/self.af
 python tests/test_language.py               python tests/test_hard.py
+python tests/test_doors.py                  python af.py test tests/lib.af
 python tests/spoil.py                       python bench/beside.py
+python af.py run examples/notes.af --allow READ,WRITE,SERVE,REPLY --port 8890     a notebook as a web page
+python af.py run examples/catch.af --allow SCREEN,TOUCH --port 8891               a game
+python af.py run examples/words.af --allow READ                                   counting words
 clang -O2 core/alphaframer.c tests/fuzz.c -o fuzz && ./fuzz 1 300
 ```
 
@@ -62,9 +65,10 @@ clang -O2 core/alphaframer.c tests/fuzz.c -o fuzz && ./fuzz 1 300
 ## Not there yet
 
 - No GPU, one thread. Hardening needs a C compiler, which a phone has not: there only the slower form runs. Built for ARM, never run on one.
-- No text, files, network, screen or fractions. Only numbers go in (`hear`) and out (`say`).
+- The doors are written in Python, so a life needs Python beside it. Sound, camera and a true window are missing; the screen is a web page.
+- No records, no fractions but by hand (`num`), no `and then`, no `break`. A piece has at most 256 cells of its own.
+- Lives talk through a shared folder, not yet from machine to machine.
 - A full shelf makes no more pieces: nothing melts away yet. Undoing does not take pieces off it.
-- Learning by less than half a unit at a time is rounded away.
+- Learning by less than half a unit at a time is rounded away by `grow`. The core can round by chance instead, so that nothing is lost in the long run; the text has no way to say it yet.
 - Cells, names and the number of links are settled at birth.
-- No way yet for two lives to share pieces, and no libraries.
 - Undoing computation (Janus), learning undone in fixed point (Maclaurin 2015), pieces known by content (Unison), lives kept whole (Smalltalk) and fuel (WebAssembly runtimes) were there before us. What is ours is having them as one, with learning and seeing itself inside.

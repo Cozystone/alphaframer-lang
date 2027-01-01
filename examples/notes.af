@@ -1,0 +1,70 @@
+# A notebook as a web page, kept in a file.
+#   python af.py run examples/notes.af --allow READ,WRITE,SERVE,REPLY --port 8890
+use "text"
+cell asked[4000]
+cell line[1000]
+cell note[1000]
+cell notes[20000]
+cell page[60000]
+cell out[24000]
+
+to un_web(&t[], &coded[]):          # what a form sends: + is a space, %41 is a letter.  Letters beyond English come as several bytes
+    let i = 1
+    let v
+    let more
+    let h[2]
+    t[0] = 0
+    while i <= coded[0]:
+        v = coded[i]
+        if v == '+':
+            v = ' '
+        elif v == '%' and i + 2 <= coded[0]:
+            each j below 2:
+                h[j] = coded[i + 1 + j] | 32
+                h[j] = h[j] - 48 * (h[j] < 97) - 87 * (h[j] >= 97)
+            v = (h[0] * 16 + h[1]) & 255
+            i += 2
+        if 128 <= v < 192:
+            more = (more << 6) | (v & 63)
+            t[t[0]] = more
+        elif v >= 192:
+            more = v & (31 >> ((v >= 224) + (v >= 240)))
+            text_letter(t, more)
+        else:
+            text_letter(t, v)
+        i += 1
+
+to show_page:
+    let n
+    text_copy(page, "text/html\n<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Notes</title><style>body{font:18px/1.6 system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem}input{font:inherit;width:70%;padding:.4rem}button{font:inherit;padding:.4rem 1rem}</style><h1>Notes</h1><form method=post action=/add><input name=note autofocus> <button>Keep it</button></form><ul>")
+    text_line(notes, n, line)
+    while line[0] >= 0:
+        if line[0] > 0:
+            text_add(page, "<li>")
+            text_add_safe(page, line)
+        n += 1
+        text_line(notes, n, line)
+    text_add(page, "</ul><p>This page is written in Alphaframer.")
+    ask REPLY with page
+
+to live:
+    let yes
+    let many
+    ask READ with "notes.txt" into notes
+    if notes[0] < 0:
+        notes[0] = 0
+    while 1:
+        ask SERVE into asked
+        if asked[0] >= 0:
+            yes = text_find(asked, "POST /add", 0)
+            if yes == 0:
+                text_line(asked, 1, line)
+                many = line[0] - 5
+                text_part(note, line, 5, many)
+                un_web(line, note)
+                text_add(notes, line)
+                text_letter(notes, '\n')
+                text_copy(out, "notes.txt\n")
+                text_add(out, notes)
+                ask WRITE with out
+            show_page

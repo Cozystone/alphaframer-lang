@@ -1,0 +1,91 @@
+# Handing a skill to another life.  A piece becomes a row of numbers, and the other life joins it again from them.
+# Only skills that work on what they are handed and on cells of their own can be handed on; one that names cells of its home cannot: many is -1.
+# What comes from outside is a stranger's: try it within a row before keeping it.
+
+name SKILL = 100            # a number that stands for a piece
+cell inside = "00202310333333333333333300133000333333377337707313700"     # which of a, b, c are pieces: 1 a, 2 b, 4 c; one letter for each kind
+
+to share_visit(key, &out[], &seen[], &place):       # key: twice the piece, one more if it is a number that stands for a piece
+    let n = key >> 1
+    let kind
+    let k
+    let holds
+    let part[3]
+    let sub
+    place = -1
+    each i below seen[0]:
+        if seen[1 + i] == key:
+            place = i
+    if place < 0 and seen[0] >= 0:
+        look kind at n part 0
+        look k at n part 1
+        each i below 3:
+            look sub at n part 3 + i
+            part[i] = sub
+        if key & 1:
+            k = 0
+            kind = SKILL
+            share_visit(part[0] * 2, out, seen, sub)
+            part[0] = sub
+        else:
+            holds = inside[1 + kind] - '0' + 2 * (kind == RREF and k & 1)
+            each i below 3:
+                if (holds >> i) & 1 and part[i] != -1:
+                    sub = part[i] * 2
+                    if i == 0 and (kind == CALL or kind == DO):
+                        look sub at part[0] part 0
+                        sub = part[0] * 2 + (sub == NUM)
+                    share_visit(sub, out, seen, sub)
+                    part[i] = sub
+        if kind == CELL or kind == AT or kind == ARR or kind < 0 or seen[0] + 1 >= len(seen) or out[0] + 6 > len(out):
+            seen[0] = -1
+        if seen[0] >= 0:
+            sub = out[0]
+            out[1 + sub] = kind
+            out[2 + sub] = k
+            each i below 3:
+                out[3 + sub + i] = part[i]
+            out[0] += 5
+            place = seen[0]
+            seen[0] += 1
+            seen[seen[0]] = key
+
+to share_write(piece, &out[], &many):       # out: a row of numbers, as a text is; many: how many parts it has
+    let seen[200]
+    out[0] = 0
+    share_visit(piece * 2, out, seen, many)
+    many = seen[0]
+    if many < 0:
+        out[0] = 0
+
+to share_read(&given[], &piece):            # the piece joined again, or -1
+    let five[5]
+    let here[200]
+    let holds
+    let kind
+    let n = given[0] // 5
+    piece = -1
+    if n < 200:
+        each j below n:
+            if piece >= 0 or j == 0:
+                kind = given[1 + j * 5]
+                each i below 5:
+                    five[i] = given[1 + j * 5 + i]
+                holds = 0
+                if kind == SKILL:
+                    five[0] = NUM
+                    holds = 1
+                elif 0 <= kind < inside[0]:
+                    holds = inside[1 + kind] - '0' + 2 * (kind == RREF and five[1] & 1)
+                piece = 0
+                each i below 3:
+                    if (holds >> i) & 1 and five[2 + i] != -1:
+                        if 0 <= five[2 + i] < j:
+                            five[2 + i] = here[five[2 + i]]
+                        else:
+                            piece = -1
+                if kind == CELL or kind == AT or kind == ARR:
+                    piece = -1
+                if piece == 0:
+                    make piece of five
+                here[j] = piece

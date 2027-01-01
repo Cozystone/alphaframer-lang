@@ -17,7 +17,7 @@ def harden(L,names):
         p=P[n]; o=NAME[p.op]; r=False
         if o in GOOD:
             if o=='NOP': r=True
-            elif o in('FLOW','GROW'): r=not p.k&64
+            elif o in('FLOW','GROW'): r=not p.k&64 and not(o=='GROW' and p.k&32)
             elif o=='THEN': r=ok(p.a) and ok(p.b)
             elif o=='AGAIN': r=vok(p.a) and ok(p.b)
             elif o=='IF': r=vok(p.a) and ok(p.b) and ok(p.c)
@@ -62,8 +62,8 @@ def harden(L,names):
         if o=='THEN': a,b=cost(p.a),cost(p.b); return a and b and (3+a[0]+b[0],a[1]+b[1])
         if o=='IF': a,b=cost(p.b),cost(p.c); return a and b and (2+max(a[0],b[0]),1+max(a[1],b[1]))
         if o=='NOP': return 1,0
-        if o=='FLOW': return 1+P[p.b].c//16,0
-        if o=='GROW': return 1+P[p.a].c//16,0
+        if o=='FLOW': return 1+(P[p.b].c+15)//16,0
+        if o=='GROW': return 1+(P[p.a].c+15)//16,0
         return 1,2*(p.k&1)
     def flat(n):          # code, and the ticks it always takes
         p=P[n]; o=NAME[p.op]
@@ -86,7 +86,7 @@ def harden(L,names):
         uid[0]+=1; k=f'k{uid[0]}'; return f'{{ U {k}=0; for(;;{k}++){{ if(left<1||tr+2>tlim) {stop(f"LAY({k},{n}u,0,0,0);")} left--;\nif(!{v(p.a)}){{ NOTE((u){k}); NOTE((u)({k}>>32)); break; }}\n{gen(p.b,up+f" LAY({k},{n}u,0,0,1);")}}} }}\n'
     for n in want:
         top[0]=0; body=gen(n,''); out.append(f'__declspec(dllexport) ' if os.name=='nt' else ''); out.append(f'int h{n}(Run*r,I*pl,U tlim){{ if(r->size<{top[0]}u){{ LAY(0,{n}u,0,0,0); return 0; }} I left=*pl; i*restrict m=r->m; i*restrict T=r->trail; const u K=r->trmask,bs=r->base,cells=r->cells; U tr=r->tr; (void)bs; (void)cells;\n{body}out: __attribute__((unused));\n*pl=left; r->tr=tr; if(tr-r->low>(U)K+1) r->low=tr-K-1; return 0; }}')
-    text='\n'.join(out); tag=hashlib.sha256(text.encode()).hexdigest()[:16]; d=os.path.join(tempfile.gettempdir(),'alphaframer'); os.makedirs(d,exist_ok=True); lib=os.path.join(d,tag+EXT)
+    text='\n'.join(out); tag=hashlib.sha256(text.encode()+b''.join(open(os.path.join(HERE,'core',f),'rb').read() for f in('alphaframer.h','alphaframer.c'))).hexdigest()[:16]; d=os.path.join(tempfile.gettempdir(),'alphaframer'); os.makedirs(d,exist_ok=True); lib=os.path.join(d,tag+EXT)
     if not os.path.exists(lib):
         with open(os.path.join(d,tag+'.c'),'w',encoding='utf8') as f: f.write(text)
         build(os.path.join(d,tag+'.c'),lib,'-w')

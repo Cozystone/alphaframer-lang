@@ -1,0 +1,56 @@
+# Which words stand most often in a file?      python af.py run examples/words.af --allow READ
+use "text"
+use "num"
+name MOST = 4000
+cell book[200000]
+cell key[12000]             # a table: word number by its fingerprint
+cell where_[MOST]           # where each word begins, how long it is, how often it stands
+cell long[MOST]
+cell often[MOST]
+cell words
+cell word[40]
+
+to one(start, many):
+    let print = 7
+    let k
+    let ok
+    each i below many:
+        print = print * 31 + book[1 + start + i]
+    k = table_get(key, print, -1)
+    if k < 0 and words < MOST:
+        k = words
+        words += 1
+        ok = table_put(key, print, k)
+        where_[k] = start
+        long[k] = many
+    if k >= 0:
+        often[k] += 1
+
+to live:
+    let start
+    let best
+    let c
+    ask READ with "README.md" into book
+    if book[0] < 0:
+        say "I cannot read README.md"
+    else:
+        each i below book[0] + 1:
+            c = 0
+            if i < book[0]:
+                c = book[1 + i]
+                if 'A' <= c <= 'Z':
+                    c += 32
+                    book[1 + i] = c
+            if not ('a' <= c <= 'z'):
+                if i > start:
+                    one(start, i - start)
+                start = i + 1
+        say book[0], " letters, ", words, " different words"
+        each j below 5:
+            best = 0
+            each i below words:
+                if often[i] > often[best]:
+                    best = i
+            text_part(word, book, where_[best], long[best])
+            say word, " ", often[best]
+            often[best] = 0

@@ -1,0 +1,85 @@
+# Numbers.  Fractions are whole numbers of 1/4096.
+
+name ONE = 4096
+
+to times(a, b, &out):               # the product of two fractions, rounded; exact as long as the answer fits
+    let low = (a & 4095) * (b & 4095)
+    out = (a >> 12) * b + (a & 4095) * (b >> 12) + ((low + 2048) >> 12)
+
+to root(n, &out):                   # the whole square root
+    let bit = 1 << 30
+    let r
+    let m = max(n, 0)
+    while bit > m:
+        bit = bit >> 2
+    while bit:
+        if m >= r + bit:
+            m -= r + bit
+            r = (r >> 1) + bit
+        else:
+            r = r >> 1
+        bit = bit >> 2
+    out = r
+
+to random(&seed, below, &out):      # the same seed gives the same row of numbers; keep the seed in a cell of yours
+    if seed == 0:
+        seed = 88172645
+    seed = seed ^ (seed << 13)
+    seed = seed ^ ((seed >> 17) & 32767)
+    seed = seed ^ (seed << 5)
+    out = ((seed >> 1) & 2147483647) % max(below, 1)
+
+to sort_down(&a[], first, n):        # part of sort
+    let i = first
+    let k = 2 * first + 1
+    let v = a[first]
+    while k < n:
+        if k + 1 < n and a[min(k + 1, n - 1)] > a[k]:
+            k += 1
+        if a[k] > v:
+            a[i] = a[k]
+            i = k
+            k = 2 * k + 1
+        else:
+            k = n
+    a[i] = v
+
+to sort(&a[]):                      # the smallest first
+    let n = len(a)
+    let i = n // 2
+    while i > 0:
+        i -= 1
+        sort_down(a, i, n)
+    while n > 1:
+        n -= 1
+        a[0] <-> a[n]
+        sort_down(a, 0, n)
+
+# A table in any row of cells: three cells for each thing it can hold (is it there, key, value).
+to table_spot(&t[], key, &spot):      # where the key stands or could stand; -1 if the table is full
+    let n = len(t) // 3
+    let i = ((key * 40503) ^ (key >> 15)) % max(n, 1)
+    let tried
+    spot = -1
+    while spot < 0 and tried < n:
+        if t[i * 3] == 0 or t[i * 3 + 1] == key:
+            spot = i * 3
+        i = (i + 1) % n
+        tried += 1
+
+to table_put(&t[], key, value, &done):
+    let spot
+    spot = table_spot(t, key)
+    done = spot >= 0
+    if done:
+        t[spot] = 1
+        t[spot + 1] = key
+        t[spot + 2] = value
+
+to table_get(&t[], key, other, &out):
+    let spot
+    spot = table_spot(t, key)
+    out = other
+    if spot >= 0:
+        if t[spot]:
+            out = t[spot + 2]

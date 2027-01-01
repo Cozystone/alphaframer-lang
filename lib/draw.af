@@ -1,0 +1,46 @@
+# Pictures.  A picture is a text of marks; `ask SCREEN with picture` shows it.  Colours are 0xRRGGBB.
+
+to mark(&p[], v):
+    if p[0] + 1 < len(p):
+        p[0] += 1
+        p[p[0]] = v
+
+to picture(&p[], wide, high, colour):       # begin a new one
+    p[0] = 0
+    mark(p, 1)
+    mark(p, wide)
+    mark(p, high)
+    mark(p, colour)
+
+to box(&p[], x, y, wide, high, colour):
+    mark(p, 2)
+    mark(p, x)
+    mark(p, y)
+    mark(p, wide)
+    mark(p, high)
+    mark(p, colour)
+
+to disc(&p[], x, y, r, colour):
+    mark(p, 3)
+    mark(p, x)
+    mark(p, y)
+    mark(p, r)
+    mark(p, colour)
+
+to stroke(&p[], x1, y1, x2, y2, wide, colour):
+    mark(p, 4)
+    mark(p, x1)
+    mark(p, y1)
+    mark(p, x2)
+    mark(p, y2)
+    mark(p, wide)
+    mark(p, colour)
+
+to write(&p[], x, y, size, colour, &t[]):
+    mark(p, 5)
+    mark(p, x)
+    mark(p, y)
+    mark(p, size)
+    mark(p, colour)
+    each i below t[0] + 1:
+        mark(p, t[i])

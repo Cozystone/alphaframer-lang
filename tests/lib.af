@@ -1,0 +1,90 @@
+use "text"
+use "num"
+use "draw"
+cell t[40]
+cell u[12]
+cell n
+cell s
+cell row[9] = 5 -3 9 0 9 2 -8 7 1
+cell tab[30]
+cell seed = 7
+cell big = -2147483648
+
+to test_texts:
+    text_copy(t, "one")
+    text_add(t, " and ")
+    text_add_number(t, -120)
+    n = text_same(t, "one and -120")
+    expect n
+    expect t[0] == 12
+    n = text_find(t, "and", 0)
+    expect n == 4
+    n = text_find(t, "xx", 0)
+    expect n == -1
+    n = text_number(t)
+    expect n == -120
+    text_copy(u, "much too long for it")
+    expect u[0] == 11
+    text_part(u, t, 4, 3)
+    n = text_same(u, "and")
+    expect n
+    text_clear(t)
+    text_add_number(t, big)
+    n = text_same(t, "-2147483648")
+    expect n
+    text_clear(t)
+    text_add_number(t, 0)
+    n = text_same(t, "0")
+    expect n
+    text_line("a\nbee\n\nd", 1, u)
+    n = text_same(u, "bee")
+    expect n
+    text_line("a\nbee\n\nd", 2, u)
+    expect u[0] == 0
+    text_line("a\nbee\n\nd", 4, u)
+    expect u[0] == -1
+    text_clear(t)
+    text_add_safe(t, "<b># & \"")
+    n = text_same(t, "&lt;b># &amp; &quot;")
+    expect n
+
+to test_numbers:
+    n = root(2147395600)
+    expect n == 46340
+    n = root(99)
+    expect n == 9
+    n = root(0)
+    expect n == 0
+    n = times(-3 * ONE // 2, 5 * ONE // 2)
+    expect n == -15 * ONE // 4
+    sort(row)
+    each i below len(row) - 1:
+        expect row[i] <= row[i + 1]
+    expect row[0] == -8 and row[8] == 9
+    sort(row[2:1])
+    each i below 2000:
+        n = random(seed, 10)
+        s += n
+        expect 0 <= n < 10
+    expect 8000 < s < 10000
+
+to test_table:
+    each i below 10:
+        n = table_put(tab, i * 1000 - 3, i * i)
+        expect n
+    n = table_put(tab, 77, 1)
+    expect n == 0
+    n = table_get(tab, 6997, -1)
+    expect n == 49
+    n = table_get(tab, 5, -1)
+    expect n == -1
+
+to test_part:                       # a part of a row stays inside the row
+    sort(row[7:100])
+    sort(row[-5:3])
+    if n == 99:
+        expect 0
+    elif n < 100:
+        expect n < 100
+    else:
+        expect 0
