@@ -1,0 +1,22 @@
+/* written by page.py from page.html */
+static const char af_page[]=
+"<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>Alphaframer</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;margin:auto;max-width:100vw;max-height:100vh;touch-action:none}</style><canvas id=c width=320 height=240></canvas><script>\n"
+"/* marks: 1 w h colour: a new empty picture | 2 x y w h colour: a box | 3 x y r colour: a disc | 4 x1 y1 x2 y2 width colour: a line | 5 x y size colour n letters: a text | 6 x y w h size colours: small squares */\n"
+"const c=document.getElementById('c'),g=c.getContext('2d'),C=v=>'#'+(v&0xffffff).toString(16).padStart(6,'0');let n=0,down=0\n"
+"function draw(d){for(let i=0;i<d.length;){const k=d[i++],t=m=>d.slice(i,i+=m);if(k==1){const[w,h,q]=t(3);if(w<1||h<1||w>4096||h>4096)return;if(c.width!=w)c.width=w;if(c.height!=h)c.height=h;g.fillStyle=C(q);g.fillRect(0,0,w,h)}\n"
+"else if(k==2){const[x,y,w,h,q]=t(5);g.fillStyle=C(q);g.fillRect(x,y,w,h)}else if(k==3){const[x,y,r,q]=t(4);g.fillStyle=C(q);g.beginPath();g.arc(x,y,Math.max(0,r),0,7);g.fill()}\n"
+"else if(k==4){const[a,b,e,f,w,q]=t(6);g.strokeStyle=C(q);g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(a,b);g.lineTo(e,f);g.stroke()}\n"
+"else if(k==5){const[x,y,s,q,m]=t(5);g.fillStyle=C(q);g.font=s+'px system-ui';g.textBaseline='top';g.fillText(t(Math.max(0,m)).map(z=>{try{return String.fromCodePoint(z)}catch{return'\?'}}).join(''),x,y)}\n"
+"else if(k==6){const[x,y,w,h,s]=t(5);if(w*h>1e6)return;const p=t(w*h);for(let j=0;j<p.length;j++){g.fillStyle=C(p[j]);g.fillRect(x+j%w*s,y+(j/w|0)*s,s,s)}}else return}}\n"
+"(async()=>{for(;;)try{const r=await(await fetch('/drawn\?'+n)).json();if(r.n!=n){n=r.n;draw(r.d);r.s.forEach(play)}ask(r.w)}catch{await new Promise(r=>setTimeout(r,500))}})()\n"
+"const send=(k,x,y)=>fetch('/touch',{method:'POST',body:JSON.stringify([k,x,y])}),at=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)*c.width/b.width|0,(e.clientY-b.top)*c.height/b.height|0]}\n"
+"c.onpointerdown=e=>{down=1;send(1,...at(e))};c.onpointerup=e=>{down=0;send(2,...at(e))};c.onpointermove=e=>{if(down)send(3,...at(e))};onkeydown=e=>{if(e.key.length==1||e.keyCode)send(4,e.key.length==1\?e.key.codePointAt(0):1000+e.keyCode,0)}\n"
+"/* sound: how many to the second, then the samples, -32768 to 32767; one after another without a gap */\n"
+"let au=0,end=0;const play=v=>{au=au||new AudioContext();if(au.state!='running')au.resume();const r=Math.min(96000,Math.max(8000,v[0])),q=v.slice(1);if(!q.length)return;const b=au.createBuffer(1,q.length,r),f=b.getChannelData(0);q.forEach((x,i)=>f[i]=x/32768);const o=au.createBufferSource();o.buffer=b;o.connect(au.destination);end=Math.max(end,au.currentTime+.02);o.start(end);end+=b.duration}\n"
+"/* ear and eye: only after a press here, and the browser asks once more */\n"
+"let told=0;const post=(p,a)=>fetch(p,{method:'POST',body:new Int32Array(a).buffer}).catch(()=>{}),ask=w=>{if(!w||told)return;told=1;const b=document.createElement('button');b.textContent=['','Let it hear','Let it see','Let it hear and see'][w];b.style='position:fixed;left:12px;bottom:12px;font:16px system-ui;padding:10px 16px';document.body.append(b);b.onclick=async()=>{let s;try{s=await navigator.mediaDevices.getUserMedia({audio:!!(w&1),video:!!(w&2)})}catch(e){b.textContent='not allowed: '+e.name;return}\n"
+"b.textContent='stop';b.onclick=()=>{s.getTracks().forEach(t=>t.stop());b.remove();told=0};\n"
+"if(w&1){au=au||new AudioContext();await au.resume();const m=au.createMediaStreamSource(s),k=au.createScriptProcessor(4096,1,1),st=au.sampleRate/16000;let at=0;k.onaudioprocess=e=>{if(!s.active)return k.disconnect();const f=e.inputBuffer.getChannelData(0),o=[];for(;at<f.length;at+=st)o.push(Math.max(-32768,Math.min(32767,Math.round(f[at|0]*32768))));at-=f.length;post('/ear',o)};m.connect(k);k.connect(au.destination)}\n"
+"if(w&2){const v=document.createElement('video');v.muted=true;v.srcObject=s;await v.play();const e=document.createElement('canvas');e.width=160;e.height=120;const x=e.getContext('2d',{willReadFrequently:true}),f=async()=>{if(!s.active)return;x.drawImage(v,0,0,160,120);const p=x.getImageData(0,0,160,120).data,o=[160,120];for(let i=0;i<p.length;i+=4)o.push(p[i]<<16|p[i+1]<<8|p[i+2]);await post('/eye',o);setTimeout(f,200)};f()}}}\n"
+"</script>"
+;

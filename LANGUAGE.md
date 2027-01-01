@@ -53,16 +53,19 @@ ask READ with "a.txt" into t   # ask DOOR with ROW into ROW; either may be left 
 | CLOCK | a cell: wait so many thousandths (may be left out) | seconds, thousandths, year, month, day, hour, minute, second |
 | CHANCE | | as many chance numbers as fit |
 | READ | `PATH`, or `PATH\nFROM` | the text of the file |
-| WRITE | `PATH\nWHAT` | 1 |
+| WRITE | `PATH\nWHAT` (without the new line: -1) | 1 |
 | LIST | `FOLDER` | names, one a line |
 | FETCH | an address (http, https) | the page |
 | SERVE | | the next request `GET /path\nWHAT WAS SENT`; -1 if none came within a fifth of a second |
 | REPLY | `text/html\nPAGE`, or `go /PATH` to send on there | 1 |
 | SCREEN | a picture (`use "draw"`) | |
 | TOUCH | | kind, x, y: 1 pressed 2 let go 3 moved 4 key; -1 if nothing |
+| SOUND | how many numbers follow; samples a second; the samples, -32768 to 32767. Plays on the page of SCREEN after what still plays | |
+| EAR | | what was heard since last time, 16,000 samples a second; -1 if nothing |
+| EYE | | the newest picture, once: 160, 120, then the colours 0xRRGGBB, row by row; -1 if nothing |
 | POST, MAIL | `NAME\n` and a message; nothing | 1; `FROM\n` and the message |
 
-Only CLOCK, CHANCE and the keyboard are open by themselves. The one who runs a life opens the rest: `--allow READ,WRITE`. After speaking or asking, what came before cannot be undone. An answer needs a row of two cells or more: the first thing that came is `t[1]`. Letters are numbered as in Unicode, one cell each.
+Only CLOCK, CHANCE and the keyboard are open by themselves. The one who runs a life opens the rest: `--allow READ,WRITE`. After speaking or asking, what came before cannot be undone. EAR and EYE also need a press on the page, and the browser asks once more. An answer needs a row of two cells or more: the first thing that came is `t[1]`. Letters are numbered as in Unicode, one cell each.
 
 ## Libraries
 `use "text"` is the library's; `use "./text"` is a file of yours beside this one. In a text `t[1]` is the first letter, but the pieces count places from 0: `text_part(t, "maze", 1, 2)` gives `az`, `text_find("maze", "z", 0)` gives 2, -1 if it is not there. What does not fit is cut, and an `expect` says so; only `text_part` cuts silently.
@@ -84,4 +87,4 @@ do p       do p with a, at(b)  # live it
 ## Tools
 `af.py check F --json` `af.py test F --json` (wrong: file, line, what) `af.py run F` `back F` `new F` `show F` `cells F`. A life is kept in `F.life`, the one before it in `F.life.before`, and `run` goes on from there. After changing the text, `new F` first, or `run F --go-on` to let the old one go on.
 `run F --remember` keeps all it was told and said. Change the text, and `relive F` lives that past again without touching the world, and shows where it would have gone another way.
-`run` takes `--allow DOORS` `--in FOLDER` (files; else beside the text) `--port N` `--hosts A,B` `--ticks N` `--hard` (machine code; needs clang or cc; pays for long reckoning) `--every SECONDS` `--watch`. It ends with 0, 1 if an `expect` was not so, 3 if it had to stop: a call too deep (some 16,000 calls within calls) or to what is no piece.
+`run` takes `--allow DOORS` `--in FOLDER` (files; else beside the text) `--port N` `--hosts A,B` `--ticks N` `--hard` (machine code; needs clang or cc; pays for long reckoning) `--every SECONDS` `--watch`. `af.py make F -o PROGRAM --allow DOORS`: one program that needs neither Python nor this folder; `--cc "COMPILER ITS WORDS"` for another machine. `afrun F.life` (core/run.c) lives a kept life without Python. Both lack FETCH, POST, MAIL, BODY. `run` ends with 0, 1 if an `expect` was not so, 3 if it had to stop: a call too deep (some 16,000 calls within calls) or to what is no piece.

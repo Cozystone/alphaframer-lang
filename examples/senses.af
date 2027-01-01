@@ -1,0 +1,38 @@
+# a page that shows, sounds and hears: a bar as high as what is heard, a tone at every press
+use "draw"
+cell p[600]
+cell tone[4002]
+cell in_[4097]
+cell ack[2]
+cell ev[4]
+cell loud
+cell pixels[19203]
+cell seen
+
+to ring(hz):
+    tone[0] = 4001
+    tone[1] = 16000
+    each i below 4000:
+        tone[2 + i] = (((i * hz * 2 // 16000) & 1) * 2 - 1) * (4000 - i)
+    ask SOUND with tone into ack
+
+to live:
+    let again = 1
+    while again:
+        ask TOUCH into ev
+        if ev[0] > 0 and ev[1] == 1:
+            ring(220 + ev[2] * 2)
+        ask EAR into in_
+        if in_[0] > 0:
+            loud = 0
+            each i below in_[0]:
+                loud = max(loud, abs(in_[1 + i]))
+        ask EYE into pixels
+        if pixels[0] > 0:
+            seen = pixels[3 + 60 * 160 + 80]
+        picture(p, 320, 240, 0x102030)
+        box(p, 20, 220 - loud * 200 // 32768, 60, loud * 200 // 32768, 0x40c080)
+        box(p, 200, 90, 60, 60, seen)
+        ask SCREEN with p into ack
+        ack[0] = 50
+        ask CLOCK with ack[0:1] into ack

@@ -3,7 +3,7 @@ The hard form does the same to the last bit: same cells, same trail, same ticks.
 import ctypes as C,os,tempfile,hashlib
 from af import NAME,NONE,OPS,EXT,Wrong,build,HERE
 GOOD={'INC','DEC','MIX','SET','SWAP','THEN','AGAIN','IF','NOP','FLOW','GROW'}; SIGN=dict(ADD='+',SUB='-',MUL='*',AND='&',OR='|',XOR='^'); CMP=dict(LT='<',LE='<=',EQ='==',NE='!=')
-def harden(L,names):
+def harden(L,names,write=False):
     P=L.p; memo={}
     def vok(n):
         p=P[n]; o=NAME[p.op]
@@ -85,7 +85,8 @@ def harden(L,names):
             uid[0]+=1; q=f'q{uid[0]}'; return f'if(left<1||tr>tlim) {stop(f"LAY(0,{n}u,0,0,0);")} left--;\n{{ u {q}={v(p.a)}!=0; if({q}){{\n{gen(p.b,up+f" LAY(0,{n}u,1,0,1);")}}} else {{\n{gen(p.c,up+f" LAY(0,{n}u,0,0,1);")}}}\nif(left<1||tr+1>tlim) {stop(f"LAY(0,{n}u,{q},1,0);")} left--; NOTE({q}); }}\n'
         uid[0]+=1; k=f'k{uid[0]}'; return f'{{ U {k}=0; for(;;{k}++){{ if(left<1||tr+2>tlim) {stop(f"LAY({k},{n}u,0,0,0);")} left--;\nif(!{v(p.a)}){{ NOTE((u){k}); NOTE((u)({k}>>32)); break; }}\n{gen(p.b,up+f" LAY({k},{n}u,0,0,1);")}}} }}\n'
     for n in want:
-        top[0]=0; body=gen(n,''); out.append(f'__declspec(dllexport) ' if os.name=='nt' else ''); out.append(f'int h{n}(Run*r,I*pl,U tlim){{ if(r->size<{top[0]}u){{ LAY(0,{n}u,0,0,0); return 0; }} I left=*pl; i*restrict m=r->m; i*restrict T=r->trail; const u K=r->trmask,bs=r->base,cells=r->cells; U tr=r->tr; (void)bs; (void)cells;\n{body}out: __attribute__((unused));\n*pl=left; r->tr=tr; if(tr-r->low>(U)K+1) r->low=tr-K-1; return 0; }}')
+        top[0]=0; body=gen(n,''); out.append('static ' if write else '__declspec(dllexport) ' if os.name=='nt' else ''); out.append(f'int h{n}(Run*r,I*pl,U tlim){{ if(r->size<{top[0]}u){{ LAY(0,{n}u,0,0,0); return 0; }} I left=*pl; i*restrict m=r->m; i*restrict T=r->trail; const u K=r->trmask,bs=r->base,cells=r->cells; U tr=r->tr; (void)bs; (void)cells;\n{body}out: __attribute__((unused));\n*pl=left; r->tr=tr; if(tr-r->low>(U)K+1) r->low=tr-K-1; return 0; }}')
+    if write: return '\n'.join(out),want
     text='\n'.join(out); tag=hashlib.sha256(text.encode()+b''.join(open(os.path.join(HERE,'core',f),'rb').read() for f in('alphaframer.h','alphaframer.c'))).hexdigest()[:16]; d=os.path.join(tempfile.gettempdir(),'alphaframer'); os.makedirs(d,exist_ok=True); lib=os.path.join(d,tag+EXT)
     if not os.path.exists(lib):
         with open(os.path.join(d,tag+'.c'),'w',encoding='utf8') as f: f.write(text)

@@ -6,6 +6,7 @@
   python af.py cells FILE.af                      what the cells hold
   python af.py relive FILE.af [--json]            live the remembered past again with the text as it is NOW: where would it have gone another way?  (needs run --remember)
   python af.py check FILE.af [--json]             does it read well?      python af.py test FILE.af [--json]   live every piece whose name begins with test
+  python af.py make FILE.af [-o PROGRAM] [--cc 'COMPILER AND ITS WORDS'] [--allow DOORS]    one program that needs nothing beside it: the life, its machine code and the runner (core/run.c)
   run also takes  --allow READ,WRITE,LIST,FETCH,SERVE,REPLY,SCREEN,TOUCH,POST,MAIL  (shut otherwise)   --in FOLDER (for files)   --hosts A,B (for FETCH)   --port N   --every SECONDS (keep the life)   --remember   --go-on   --watch (say when a row is written on outside itself)   --mail FOLDER --name ME
 """
 import ast,json,keyword,ctypes as C,hashlib,os,re,subprocess,struct,sys,tempfile,time,zlib
@@ -41,7 +42,7 @@ class Life:
         while t<=cap*2: t*=2
         s.p=(Piece*cap)(); s.tab=(u32*t)(); s.m=(i32*s.cells)(); s.st=(Frame*stack)(); s.trail=(i32*trail)(); s.shelf=Shelf(); s.r=Run()
         if not s.L.af_init(s.shelf,s.p,cap,s.tab,t,named) or not s.L.af_born(s.r,s.m,s.cells,named,s.st,stack,s.trail,trail): raise Wrong('such a life cannot be')
-        s.ears=lambda port:0; s.said=[]; s.mouth=lambda port,v:s.said.append((port,v)); s._h,s._s=HEAR(lambda w,p:s.ears(p)),SAY(lambda w,p,v:s.mouth(p,v)); s.r.hear,s.r.say=s._h,s._s; s.doors=doors.Doors(); s._a=ASK(lambda w,d,q,nq,a,na:s.doors.ask(d,q[:nq] if nq else [],a,na)); s.r.ask=s._a; s.names,s.where,s.own,s.slot={}, {}, {}, {}; s.main=None; s.text=''; s.hopes=[]
+        s.ears=lambda port:0; s.said=[]; s.mouth=lambda port,v:s.said.append((port,v)); s._h,s._s=HEAR(lambda w,p:s.ears(p)),SAY(lambda w,p,v:s.mouth(p,v)); s.r.hear,s.r.say=s._h,s._s; s.doors=doors.Doors(); s._a=ASK(lambda w,d,q,nq,a,na:s.doors.ask(d,q[:nq] if nq else [],a,na)); s.r.ask=s._a; s.names,s.where,s.own,s.slot={}, {}, {}, {}; s.main=None; s.first=NONE; s.text=''; s.hopes=[]
     def join(s,op,a=0,b=0,c=0,k=0):
         n=s.L.af_join(s.shelf,OPS[op],k,a&NONE,b&NONE,c&NONE)
         if n==NONE: raise Wrong('the shelf of pieces is full' if s.shelf.n>=s.cap and s.shelf.holes==0 else f'these cannot be joined: {op}'+(' (the rows do not fit one another, or lie over one another)' if op in('FLOW','GROW') else ' (too big)'))
@@ -64,8 +65,8 @@ class Life:
         if len(v)!=(n or 1): raise Wrong(f'{name} has {n or 1} cells, not {len(v)}')
         for i,x in enumerate(v): s.m[a+i]=int(x)
     def save(s,path):       # written whole beside the old one, then put in its place: a power cut costs nothing already kept
-        r=s.r; about=repr((s.names,s.where,s.own,s.slot,s.main,s.text,s.hopes)).encode(); nt=min(r.tr,s.ntrail); body=struct.pack('<7Q',s.named,s.cells-s.named,s.cap,s.stack,s.ntrail,s.shelf.n|s.shelf.born<<32,len(about))+struct.pack('<8Q12I',*(getattr(r,n) for n in BIG+SMALL))+about+C.string_at(s.p,20*s.shelf.n)+C.string_at(s.m,4*s.cells)+C.string_at(s.st,24*r.top)+C.string_at(s.trail,4*nt)
-        with open(path+'.new','wb') as f: f.write(b'AFLIFE04'+struct.pack('<I',zlib.crc32(body))+body); f.flush(); os.fsync(f.fileno())
+        r=s.r; about=repr((s.names,s.where,s.own,s.slot,s.main,s.text,s.hopes)).encode(); plain=''.join((f'line {n}: '+('' if 'outside its row' in t else 'expected, and it is not so: ')+t).replace('\n',' ').replace('\0',' ')+'\n' for n,t in s.hopes).encode(); nt=min(r.tr,s.ntrail); body=struct.pack('<9Q',s.named,s.cells-s.named,s.cap,s.stack,s.ntrail,s.shelf.n|s.shelf.born<<32,len(about),s.first,len(plain))+struct.pack('<8Q12I',*(getattr(r,n) for n in BIG+SMALL))+about+plain+C.string_at(s.p,20*s.shelf.n)+C.string_at(s.m,4*s.cells)+C.string_at(s.st,24*r.top)+C.string_at(s.trail,4*nt)
+        with open(path+'.new','wb') as f: f.write(b'AFLIFE05'+struct.pack('<I',zlib.crc32(body))+body); f.flush(); os.fsync(f.fileno())
         if os.path.exists(path): os.replace(path,path+'.before')
         os.replace(path+'.new',path)
         if os.name!='nt':       # the new name itself has to reach the disk
@@ -84,11 +85,11 @@ class Life:
     @staticmethod
     def wake(path):
         d=open(path,'rb').read()
-        if d[:8]!=b'AFLIFE04': raise Wrong(f'{path} is not a life of this version')
-        if len(d)<172 or zlib.crc32(d[12:])!=struct.unpack('<I',d[8:12])[0]: raise Wrong(f'{path} is torn')
-        named,spare,cap,st,nt,n,la=struct.unpack_from('<7Q',d,12); born,n=n>>32,n&NONE; v=struct.unpack_from('<8Q12I',d,68); o=68+112; R=dict(zip(BIG+SMALL,v))
-        if n>cap or R['top']>st or o+la+20*n+4*(named+spare)+24*R['top']+4*min(R['tr'],nt)!=len(d): raise Wrong(f'{path} does not hold together')
-        s=Life(named,spare,cap,st,nt); s.names,s.where,s.own,s.slot,s.main,s.text,s.hopes=ast.literal_eval(d[o:o+la].decode()); o+=la
+        if d[:8]!=b'AFLIFE05': raise Wrong(f'{path} is not a life of this version')
+        if len(d)<196 or zlib.crc32(d[12:])!=struct.unpack('<I',d[8:12])[0]: raise Wrong(f'{path} is torn')
+        named,spare,cap,st,nt,n,la,first,lp=struct.unpack_from('<9Q',d,12); born,n=n>>32,n&NONE; v=struct.unpack_from('<8Q12I',d,84); o=84+112; R=dict(zip(BIG+SMALL,v))
+        if n>cap or R['top']>st or o+la+lp+20*n+4*(named+spare)+24*R['top']+4*min(R['tr'],nt)!=len(d): raise Wrong(f'{path} does not hold together')
+        s=Life(named,spare,cap,st,nt); s.names,s.where,s.own,s.slot,s.main,s.text,s.hopes=ast.literal_eval(d[o:o+la].decode()); o+=la+lp; s.first=first
         for x,size in ((s.p,20*n),(s.m,4*s.cells),(s.st,24*R['top']),(s.trail,4*min(R['tr'],nt))): C.memmove(x,d[o:o+size],size); o+=size
         if s.L.af_load(s.shelf,n)!=n: raise Wrong(f'{path}: a piece is torn')
         s.shelf.born=min(born,n)
@@ -504,7 +505,9 @@ def read(text,near=HERE,watch=False,_wants=None,**kw):
         if h in slots: L.m[slots[h]]=n
     if errs: w=Wrong('\n'.join(dict.fromkeys(errs))); w.all=list(dict.fromkeys(errs)); raise w
     if short[0]: return read(raw_,near,watch,_wants={h:(L.own[h][1] if h in L.own else 0) for h in order},**kw)
-    L.shelf.born=L.shelf.n; L.main='live' if 'live' in L.names else order[-1]; return L
+    L.main='live' if 'live' in L.names else order[-1]; o=L.own.get(L.main)
+    if not(o and o[0]): L.first=J('CALL',J('NUM',L.names[L.main]),NONE,o[1]) if o and o[1] else L.names[L.main]
+    L.shelf.born=L.shelf.n; return L
 # ---------------------------------------------------------------- pieces -> text
 def show(L,n,indent=1):
     own={v:k for k,v in L.names.items() if v!=n}; cells={a+i:(k if c is None else f'{k}[{i}]') for k,(a,c) in L.where.items() for i in range(c or 1)}; rows={(a,c):k for k,(a,c) in L.where.items()}; rows|={(a,c):'"'+''.join({10:'\\n',9:'\\t',34:'\\"',92:'\\\\'}.get(x,chr(x)) for x in L.m[a+1:a+c])+'"' for k,(a,c) in L.where.items() if re.fullmatch(r'_s\d+_',k)}; slot={v:k for k,v in L.slot.items()}; SIGN=dict(ADD='+',SUB='-',MUL='*',DIV='//',MOD='%',SHL='<<',SHR='>>',AND='&',OR='|',XOR='^',LT='<',LE='<=',EQ='==',NE='!=')
@@ -591,7 +594,7 @@ def given(a,word,many=False):
     if i+1>=len(a): raise Wrong(f'{word} what?')
     return tuple(x for x in a[i+1].split(',') if x) if many else a[i+1]
 def main(a):
-    if len(a)<2 or a[0] not in('run','back','new','show','cells','check','test','relive'): print(__doc__); return 2
+    if len(a)<2 or a[0] not in('run','back','new','show','cells','check','test','relive','make'): print(__doc__); return 2
     what,f=a[:2]; kept=f+'.life'; raw=open(f,encoding='utf8').read(); near=os.path.dirname(os.path.abspath(f)); js='--json' in a
     if what=='new':
         if os.path.exists(kept): os.replace(kept,kept+'.old')
@@ -615,6 +618,25 @@ def main(a):
             for x in found: print(f"{x['file']}:{x['line']}: {x['what']}"+(f" ({x['test']})" if 'test' in x else ''))
             if not found: print(f'well: {len(tests)} tests' if what=='test' else 'well')
         return 1 if found else 0
+    if what=='make':
+        import hard,shlex; L=read(raw,near); base=os.path.splitext(os.path.basename(f))[0]; out=given(a,'-o') or base+('.exe' if os.name=='nt' and '--cc' not in a else ''); d=tempfile.mkdtemp(); allow=','.join(given(a,'--allow',True)); bad=set(given(a,'--allow',True))-set(doors.DOORS)
+        if L.first==NONE: raise Wrong('live wants to be handed something; a program begins by itself')
+        if bad: raise Wrong(f'there is no door {", ".join(sorted(bad))}')
+        L.save(d+'/seed'); seed=open(d+'/seed','rb').read(); code,want=hard.harden(L,list(L.names),True); q=lambda t: '"'+''.join(c if 32<=ord(c)<127 and c not in '"\\?' else ''.join(f'\\{b:03o}' for b in c.encode()) for c in t)+'"'
+        runs=[]; z=0        # a life is mostly empty rows: only what is not nothing is written down
+        while z<len(seed):
+            e=z
+            while e<len(seed) and seed[e:e+64].strip(b'\0'): e+=64
+            if e>z: runs.append((z,min(e,len(seed))))
+            z=max(e,z)+64
+        with open(d+'/made.c','w',encoding='utf8') as o:
+            o.write('#define AF_MADE 1\n'+code+'\n#undef T\n#undef LAY\n#undef NOTE\n#include <stddef.h>\n'+f'const size_t af_seed_size={len(seed)}; unsigned char af_seed[{len(seed)}]; const char af_name[]={q(base+".life")},af_allow[]={q(allow)}; const uint32_t af_hard_born={L.shelf.born},af_hard_sum={zlib.crc32(C.string_at(L.p,20*L.shelf.born))}u;\n')
+            o.write('static const unsigned char some[]={'+','.join(str(b) for x,y in runs for b in seed[x:y])+'};\nstatic const size_t part[][2]={'+','.join(f'{{{x},{y-x}}}' for x,y in runs)+'};\n')
+            o.write('void af_unfold(void){ size_t k=0; for(size_t z=0;z<sizeof part/sizeof*part;z++) for(size_t j=0;j<part[z][1];j++) af_seed[part[z][0]+j]=some[k++]; }\nvoid af_hard_table(Hard*h,uint32_t cap){ (void)cap; '+' '.join(f'h[{n}]=h{n};' for n in want)+' }\n')
+            o.write(open(os.path.join(HERE,'core','page.h'),encoding='utf8').read().replace('static const char af_page','const char af_page'))
+        cc=shlex.split(given(a,'--cc')) if '--cc' in a else CC; r=subprocess.run(cc+['-O3','-w','-DAF_MADE=1','-I'+os.path.join(HERE,'core'),d+'/made.c',os.path.join(HERE,'core','run.c'),'-o',out]+(['-lws2_32'] if os.name=='nt' and '--cc' not in a else []),capture_output=True,text=True)
+        if r.returncode: raise Wrong('the C compiler refused:\n'+r.stderr[:2000])
+        print(f'{out}: {os.path.getsize(out):,} bytes; {len(want)} pieces as machine code; it keeps its life in {base}.life, where it is started'); return 0
     if what=='relive':
         if not os.path.exists(kept+'.past'): raise Wrong('there is no past: live with  run --remember  first')
         n,all_,p=relive(read(raw,near),kept+'.past')

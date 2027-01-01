@@ -3,5 +3,9 @@
 *.so
 *.pdb
 *.life
+*.life.*
 *.new
+*.old
+*.before
+*.past
 __pycache__/

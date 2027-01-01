@@ -1,6 +1,6 @@
 # Alphaframer
 
-The language ATANOR is made of. v0.5, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
+The language ATANOR is made of. v0.6, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
 
 Languages so far are written by people, for people, for a program that is started and ends. Alphaframer is for something that goes on living and learning.
 
@@ -48,10 +48,13 @@ python af.py back examples/learn.af         undoes the last run
 python af.py show examples/self.af
 python tests/test_language.py               python tests/test_hard.py
 python tests/test_doors.py                  python af.py test tests/lib.af
-python tests/spoil.py                       python bench/beside.py
+python tests/test_run.py                    python tests/spoil.py
+                                          python bench/beside.py
 python af.py run examples/notes.af --allow READ,WRITE,SERVE,REPLY --port 8890     a notebook as a web page
 python af.py run examples/catch.af --allow SCREEN,TOUCH --port 8891               a game
 python af.py run examples/words.af --allow READ                                   counting words
+python af.py run examples/senses.af --allow SCREEN,SOUND,EAR,EYE,TOUCH           shows, sounds, hears, sees
+python af.py make examples/catch.af --allow SCREEN,TOUCH -o catch                one program, nothing beside it
 python af.py run examples/land.af                                                 landing by imagining
 clang -O2 core/alphaframer.c tests/fuzz.c -o fuzz && ./fuzz 1 300
 ```
@@ -68,7 +71,7 @@ clang -O2 core/alphaframer.c tests/fuzz.c -o fuzz && ./fuzz 1 300
 ## Not there yet
 
 - No GPU, one thread. Hardening needs a C compiler, which a phone has not: there only the slower form runs. Built for ARM, never run on one.
-- The doors are written in Python, so a life needs Python beside it. Sound, camera and a true window are missing; the screen is a web page.
+- Reading a text and hardening need Python; living does not: `core/run.c` lives any kept life, and `make` turns a text into one program (170 KB). That runner has no FETCH, POST, MAIL or BODY yet. Screen, sound, microphone and camera go through a web page; there is no window of its own. Ear and eye were tried with made signals only.
 - No records, no fractions but by hand (`num`), no `and then`. A piece has at most 256 cells of its own.
 - Lives talk through a shared folder, not yet from machine to machine.
 - A full shelf lets go of every made piece that nothing holds any more; what went before that moment can then no longer be undone. Which piece is worth keeping the language does not know: what a cell holds stays. Pieces written by hand never melt. (Known elsewhere as mark and sweep.)
