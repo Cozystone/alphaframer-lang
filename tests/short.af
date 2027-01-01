@@ -64,3 +64,14 @@ to test_rows:
     expect row[0] + row[4] == 6
     expect (p[0] if p[1] < 0 else 9) == 1 and (p[0] if p[1] > 0 else 9) == 9
     half(4)
+
+cell links[12] = 1 2 3 4 5 6 7 8 9 10 11 12
+cell two[2] = 1 1
+cell three[2]
+
+to test_flow_from_a_reckoned_place:
+    let h = 1
+    flow three += links[h * 4:4] * two >> 0
+    expect three[0] == 11 and three[1] == 15
+    grow links[h * 4:4] += three * two >> 0
+    expect links[4] == 16 and links[7] == 23 and links[8] == 9

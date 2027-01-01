@@ -107,6 +107,13 @@ def gives(l):
     for i,c in enumerate(l):
         d+=(c in '([')-(c in ')]')
         if d==0 and (m:=re.match(r'(//=|>>=|<<=|[-+^*%&|]=|=(?!=))',l[i:])) and i and l[i-1] not in '<>!=': return None,l[:i],m[1],l[i+len(m[1]):]
+def times(l):
+    """the first * outside all brackets, marked"""
+    d=0
+    for i,c in enumerate(l):
+        d+=(c in '([')-(c in ')]')
+        if c=='*' and not d: return l[:i]+'\x01'+l[i+1:]
+    return l
 def gather(text,near=HERE,name='',seen=None,words=None):
     """the lines of a text and of all it uses, each once; what stands in quotes is put aside"""
     seen=set() if seen is None else seen; words={} if words is None else words; out=[]; whole=[text]
@@ -463,10 +470,10 @@ def read(text,near=HERE,watch=False,_wants=None,**kw):
                     elif m:=re.fullmatch(r'do\s+(.*)',l): out.append(J('DO',val(m[1],no)))
                     elif m:=re.fullmatch(r'look\s+(.*)\s+at\s+(.*)\s+part\s+(.*)',l): out.append(J('LOOK',place(m[1],no),val(m[2],no),val(m[3],no)))
                     elif m:=re.fullmatch(r'make\s+(.*)\s+of\s+(.*)',l): out.append(J('MAKE',place(m[1],no),row(m[2],no)))
-                    elif m:=re.fullmatch(r"flow\s+(.+?)\s*\+=\s*(.+?)('?)\s*\*\s*(.+?)\s*>>\s*(\d+)",l):
+                    elif m:=re.fullmatch(r"flow\s+(.+?)\s*\+=\s*(.+?)('?)\s*\x01\s*(.+?)\s*>>\s*(\d+)",times(l)):
                         if int(m[5])>31: raise Wrong(f'line {no}: a shift is 0 to 31')
                         out.append(J('FLOW',row(m[1],no),row(m[2],no),row(m[4],no),k=int(m[5])+32*bool(m[3])))
-                    elif m:=re.fullmatch(r'grow\s+(.+?)\s*\+=\s*(.+?)\s*\*\s*(.+?)\s*>>\s*(\d+)(\s+by chance)?',l):
+                    elif m:=re.fullmatch(r'grow\s+(.+?)\s*\+=\s*(.+?)\s*\x01\s*(.+?)\s*>>\s*(\d+)(\s+by chance)?',times(l)):
                         if int(m[4])>31: raise Wrong(f'line {no}: a shift is 0 to 31')
                         out.append(J('GROW',row(m[1],no),row(m[2],no),row(m[3],no),k=int(m[4])+32*bool(m[5])))
                     elif m:=re.fullmatch(r'(.*?)\s*<->\s*(.*)',l): out.append(J('SWAP',place(m[1],no),place(m[2],no)))
