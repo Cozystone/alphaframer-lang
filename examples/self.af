@@ -15,7 +15,7 @@ to watch:
     look part at step_up part 4
 
 to double_it:
-    plan[0] = 37
+    plan[0] = THEN
     plan[1] = 0
     plan[2] = step_up
     plan[3] = step_up

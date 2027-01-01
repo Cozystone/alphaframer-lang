@@ -1,23 +1,35 @@
-/* ALPHAFRAMER, the language ATANOR is made of.  Core v0.1, 2027-01-02.  No allocation, no library, no floating point.
+/* ALPHAFRAMER, the language ATANOR is made of.  Core v0.2, 2027-01-02.  No allocation, no library, no floating point.
    A life is: cells (32-bit whole numbers that wrap round), a shelf of pieces, and a run.  Promises:
    1 every joining the core accepts runs: no bad address, no division by nothing, no crash   2 a piece never changes its meaning; the same joining is the same piece
-   3 a run stops after the ticks it was given and goes on later, in this body or another      4 what was done can be undone as far back as the trail remembers, except what was said to the world
+   3 a run stops after the ticks it was given and goes on later, in this body or another; how it was sliced changes nothing
+   4 what was done can be undone as far back as the trail remembers and as nothing was said or heard since; when it cannot, it says so and touches nothing
    5 the same life gives the same bits on every machine
-   6 it can see itself: LOOK reads a piece, MAKE joins a new one, DO runs it, all from inside a running life */
+   6 it can see itself: LOOK reads a piece, MAKE joins a new one, DO and CALL run it, all from inside a running life
+   7 a TRY is a membrane: what fails leaves nothing behind.  It fails if it is not worth keeping, takes too long, writes outside the row it was given, speaks or listens, or outruns the trail */
 #include <stdint.h>
-enum { NUM,CELL,AT,ADD,SUB,MUL,DIV,MOD,SHR,AND,XOR,MIN,MAX,LT,LE,EQ,NE, ARR,             /* values; ARR: cells a..a+c-1 */
-       INC=32,DEC,MIX,SET,SWAP,THEN,AGAIN,IF,TRY,HEAR,SAY,FLOW,GROW,NOP,LOOK,MAKE,DO, NOPS };
+enum { NUM,CELL,AT,LOC,LAT,REF,ADR,TICKS, ADD,SUB,MUL,DIV,MOD,SHL,SHR,AND,OR,XOR,MIN,MAX,LT,LE,EQ,NE,    /* values */
+       ARR,LARR,RREF, ARG,BOUND,                                                                          /* rows of cells; what a CALL hands over; the limits of a TRY */
+       INC=32,DEC,MIX,SET,SWAP,THEN,AGAIN,IF,TRY,HEAR,SAY,FLOW,GROW,NOP,LOOK,MAKE,DO,CALL, NOPS };
 #define NONE 0xffffffffu
 typedef struct { uint8_t op,k; uint16_t w; uint32_t a,b,c,sum; } Piece;                   /* w: size of a value, depth of a doing */
-typedef struct { Piece *p; uint32_t n,cap,*tab,mask,cells; } Shelf;
+typedef struct { Piece *p; uint32_t n,cap,*tab,mask,cells; } Shelf;                       /* cells: how many can be named for good; those of the run above them are for calls */
 typedef struct { uint64_t mark; uint32_t node,k; uint8_t back,ph,run,pad; uint32_t pad2; } Frame;
-typedef struct Run { int32_t *m; Frame *st; uint32_t top,stcap; int32_t *trail; uint32_t trmask,slips; uint64_t tr,said,ticks;
-    int32_t (*hear)(void*,int32_t); void (*say)(void*,int32_t,int32_t); void *who; } Run;
-void af_init(Shelf*,Piece*,uint32_t cap,uint32_t*tab,uint32_t tabsize,uint32_t cells);
-uint32_t af_join(Shelf*,int op,int k,uint32_t a,uint32_t b,uint32_t c);                  /* NONE if it cannot be */
-uint32_t af_load(Shelf*,uint32_t n);                                                     /* how many records on p[] were sound */
-int af_start(Run*,const Shelf*,uint32_t node);                                           /* 1 if begun */
-int af_undo(Run*,const Shelf*,uint32_t node,uint64_t mark);                              /* mark: r->tr before it was started; 0: too far back, or something was said */
-int af_turn_back(Run*,const Shelf*,uint64_t mark);                                       /* the same for what is half done */
-int af_go(Run*,Shelf*,int64_t ticks);                                              /* 1 still going, 0 done */
+typedef struct Run Run;
+typedef int (*Hard)(Run*,int64_t*left,uint64_t tlim);
+struct Run { int32_t *m; Frame *st; int32_t *trail; const Hard *hard; int32_t (*hear)(void*,int32_t); void (*say)(void*,int32_t,int32_t); void *who;
+    uint64_t tr,low,said,begun,floor,dead,ticks,owe; uint32_t cells,stcap,trmask,top,last,base,size,trial,wlo,wlen,slips,going; };
+int  af_init(Shelf*,Piece*,uint32_t cap,uint32_t*tab,uint32_t tabsize,uint32_t cells);    /* tabsize: a power of two, more than cap */
+uint32_t af_join(Shelf*,int op,int k,uint32_t a,uint32_t b,uint32_t c);                   /* NONE if it cannot be */
+uint32_t af_load(Shelf*,uint32_t n);                                                      /* how many records on p[] were sound */
+int  af_born(Run*,int32_t*m,uint32_t cells,uint32_t named,Frame*,uint32_t stcap,int32_t*trail,uint32_t trsize);     /* trsize: a power of two, 1024 or more */
+int  af_sound(const Run*,const Shelf*);                                                   /* after waking: can this run be trusted not to go astray? */
+int  af_start(Run*,const Shelf*,uint32_t node);                                           /* 1 if begun; only when nothing is going */
+int  af_undo(Run*,const Shelf*);                                                          /* begin to undo: what is half done, or else the last thing done; again for the one before.  0: cannot, and nothing was touched */
+int  af_go(Run*,Shelf*,int64_t ticks);                                                    /* 1 still going, 0 done */
 int32_t af_value(const Run*,const Shelf*,uint32_t node);
+#define AF_MARGIN 300     /* no single step notes more words than this */
+static inline int32_t af_div(int32_t x,int32_t y){ return y==0?0:y==-1?(int32_t)(0u-(uint32_t)x):x/y-((x%y!=0)&&((x<0)!=(y<0))); }
+static inline int32_t af_mod(int32_t x,int32_t y){ if(y==0||y==-1) return 0; int32_t z=x%y; return z&&((z<0)!=(y<0))?z+y:z; }
+static inline int32_t af_shr(int32_t x,int32_t y){ uint32_t g=(uint32_t)y&31; return x<0?(int32_t)~(~(uint32_t)x>>g):(int32_t)((uint32_t)x>>g); }
+void af_flow(int32_t*m,uint32_t y,uint32_t W,uint32_t x,uint32_t n,uint32_t c,uint32_t k,int neg);
+void af_grow(int32_t*m,uint32_t W,uint32_t e,uint32_t x,uint32_t n,uint32_t c,uint32_t k,int neg);
