@@ -10,4 +10,4 @@ def build(sources,out,more=()):
     dl={'dlopen','dlsym'}
     for lib,ns in(('libc',names-dl),('libdl',dl)):
         open(f'{d}/{lib}.c','w').write(''.join(f'void {n}(void){{}}\n' for n in sorted(ns))+('void*stdin,*stdout,*stderr;' if lib=='libc' else '')); run(['-w','-fno-builtin','-nostdlib','-shared','-fuse-ld=lld',f'-Wl,-soname,{lib}.so',f'{d}/{lib}.c','-o',f'{d}/{lib}.so'])
-    open(d+'/start.c','w').write(START); run(['-O3','-w','-nostdlib','-pie','-fuse-ld=lld','-Wl,--dynamic-linker=/system/bin/linker64','-Wl,-z,max-page-size=16384','-Wl,-z,noexecstack','-Wl,--build-id=none','-s',*more,d+'/start.c',*sources,'-L'+d,'-lc','-ldl','-o',out])
+    open(d+'/start.c','w').write(START); run(['-O3','-w','-mno-outline-atomics','-nostdlib','-pie','-fuse-ld=lld','-Wl,--dynamic-linker=/system/bin/linker64','-Wl,-z,max-page-size=16384','-Wl,-z,noexecstack','-Wl,--build-id=none','-s',*more,d+'/start.c',*sources,'-L'+d,'-lc','-ldl','-o',out])

@@ -109,7 +109,7 @@ for name,(af,out,n,py,c) in JOBS.items():
     r=[best(lambda:ours(0)),best(lambda:ours(1)),best(lambda:ours(2)),best(theirs),best(cc)]; assert all(x==ans[0] for x in ans),name; print(f'{name:42s}{r[0]:12.2f}{r[1]:10.2f}{r[2]:10.2f}{r[3]:10.2f}{r[4]:9.2f}{r[1]/r[4]:11.1f}x')
 import numpy as np
 for side in (512,4096):
-    L=read(f'cell W[{side*side}]\ncell x[{side}] = 5\ncell y[{side}]\nto live:\n    flow y += W * x >> 8\nto learn:\n    grow W += y * x >> 8\n',trail=1024); reps=max(1,2**28//side**2//4)
+    L=read(f'cell W[{side*side}]\ncell x[{side}] = 5\ncell y[{side}]\nto live:\n    flow y += W * x >> 8\nto learn:\n    grow W += y * x >> 8\n',trail=1024); reps=max(1,2**28//side**2//4); L['x']=[5]*side; L['y']=[3]*side
     def t(nm):
         q=time.perf_counter()
         for _ in range(reps): L.do(nm)
@@ -120,3 +120,13 @@ for side in (512,4096):
         for _ in range(reps): W@x
         return time.perf_counter()-q
     z=best(f); print(f'links {side}x{side}: flow {side*side*reps/a/1e6:.1f}, grow {side*side*reps/b/1e6:.1f}, numpy float32 (may use many threads) {side*side*reps/z/1e6:.1f} billion a second')
+K=core()
+for n,c in ((256,257),(1024,1024),(4096,4096)):      # 256 lessons at once: guess, blame, learn
+    L=read(f"cell W[{n*c}]\ncell G[{n*c}]\ncell x[{256*c}]\ncell y[{256*n}]\ncell q[{256*c}]\nto live:\n    flow y += W * x >> 20\n    flow q += W' * y >> 20\n    grow G += y * x >> 8\n",trail=1024); g=np.random.default_rng(1); r=[]
+    for nm in 'Wx': a,k=L.where[nm]; np.ctypeslib.as_array(L.m)[a:a+k]=g.integers(-9000,9000,k)
+    L.do('live')
+    for hands,card in ((1,0),(4,0),(0,0),(0,1)):
+        h=K.af_hands(hands); K.af_cards(card); b=9
+        for _ in range(8): q=time.perf_counter(); L.do('live'); b=min(b,time.perf_counter()-q)
+        r.append(f"{'with the card' if card else f'{h} hands' if h>1 else 'one hand'} {b*1e3:.1f}")
+    print(f'256 lessons at once, {n}x{c} links, ms: '+', '.join(r))

@@ -21,10 +21,10 @@ class Frame(C.Structure): _fields_=[('mark',u64),('node',u32),('k',u32),('back',
 assert C.sizeof(Frame)==24 and C.sizeof(Piece)==20
 HEAR=C.CFUNCTYPE(i32,C.c_void_p,i32); SAY=C.CFUNCTYPE(None,C.c_void_p,i32,i32); ASK=C.CFUNCTYPE(i32,C.c_void_p,i32,C.POINTER(i32),u32,C.POINTER(i32),u32); BIG='tr low said begun floor dead ticks owe'.split(); SMALL='cells stcap trmask top last base size trial wlo wlen slips going'.split()
 class Run(C.Structure): _fields_=[('m',C.POINTER(i32)),('st',C.POINTER(Frame)),('trail',C.POINTER(i32)),('hard',C.c_void_p),('hear',HEAR),('say',SAY),('who',C.c_void_p),('ask',ASK)]+[(n,u64) for n in BIG]+[(n,u32) for n in SMALL]+[('from_',u64)]
-class Native(C.Structure): _fields_=[('code',C.c_void_p),('cap',C.c_size_t),('at',C.c_size_t),('keep',C.c_size_t),('hard',C.c_void_p),('state',C.c_void_p),('want',C.c_void_p),('t',C.c_void_p),('w',C.c_void_p)]+[(n,u32) for n in('fresh','melts','waits','made','off')]
+class Native(C.Structure): _fields_=[('code',C.c_void_p),('cap',C.c_size_t),('at',C.c_size_t),('keep',C.c_size_t),('hard',C.c_void_p),('state',C.c_void_p),('want',C.c_void_p),('t',C.c_void_p),('w',C.c_void_p)]+[(n,u32) for n in('fresh','melts','waits','made','off')]+[('nests',C.c_void_p)]
 WINLIBS=['-lws2_32','-lwinhttp','-lgdi32','-luser32','-lwinmm']; CC=['clang' if os.name=='nt' else 'cc']; EXT='.dll' if os.name=='nt' else '.so'
 def build(src,out,*more): 
-    r=subprocess.run(CC+['-O3','-march=native','-shared']+([] if os.name=='nt' else ['-fPIC'])+[src,*more,'-o',out],capture_output=True,text=True)
+    r=subprocess.run(CC+['-O3','-march=native','-shared']+([] if os.name=='nt' else ['-fPIC','-pthread'])+[src,*more,'-o',out],capture_output=True,text=True)
     if r.returncode: raise Wrong('the C compiler refused:\n'+r.stderr[:2000])
 _core=None; FAST=not os.environ.get('AF_SLOW')
 def core():
@@ -32,9 +32,14 @@ def core():
     if _core: return _core
     src=os.path.join(HERE,'core','alphaframer.c'); out=os.path.join(HERE,'core','alphaframer'+EXT)
     more=os.path.join(HERE,'core','native.c')
-    if not os.path.exists(out) or os.path.getmtime(out)<max(os.path.getmtime(x) for x in(src,src[:-1]+'h',more,more[:-1]+'h')): build(src,out,more)
+    if not os.path.exists(out) or os.path.getmtime(out)<max(os.path.getmtime(x) for x in(src,src[:-1]+'h',more,more[:-1]+'h',os.path.join(HERE,'core','hands.c'),os.path.join(HERE,'core','card.c'))):      # made aside, then put in its place: several may begin at the same moment
+        new=f'{out[:-len(EXT)]}.{os.getpid()}{EXT}'; build(src,new,more)
+        try: os.replace(new,out)
+        except OSError:       # another was quicker, and already lives by it
+            if os.path.getmtime(out)<os.path.getmtime(src): out=new
+            else: os.remove(new)
     L=_core=C.CDLL(out); S,R,P,U=C.POINTER(Shelf),C.POINTER(Run),C.POINTER(Piece),C.POINTER(u32)
-    for f,a,r in [('init',[S,P,u32,U,u32,u32],C.c_int),('join',[S,C.c_int,C.c_int,u32,u32,u32],u32),('load',[S,u32],u32),('born',[R,C.POINTER(i32),u32,u32,C.POINTER(Frame),u32,C.POINTER(i32),u32],C.c_int),('sound',[R,S],C.c_int),('start',[R,S,u32],C.c_int),('undo',[R,S],C.c_int),('go',[R,S,C.c_int64],C.c_int),('melt',[R,S],u32),('native',[C.POINTER(Native),R,S,C.c_int],C.c_int)]: g=getattr(L,'af_'+f); g.argtypes=a; g.restype=r
+    for f,a,r in [('init',[S,P,u32,U,u32,u32],C.c_int),('join',[S,C.c_int,C.c_int,u32,u32,u32],u32),('load',[S,u32],u32),('born',[R,C.POINTER(i32),u32,u32,C.POINTER(Frame),u32,C.POINTER(i32),u32],C.c_int),('sound',[R,S],C.c_int),('start',[R,S,u32],C.c_int),('undo',[R,S],C.c_int),('go',[R,S,C.c_int64],C.c_int),('melt',[R,S],u32),('native',[C.POINTER(Native),R,S,C.c_int],C.c_int),('cost',[u32,u32,u32],u64),('hands',[C.c_int],C.c_int),('cards',[C.c_int],C.c_int),('native_end',[C.POINTER(Native),u32],None)]: g=getattr(L,'af_'+f); g.argtypes=a; g.restype=r
     return L
 class Life:
     """cells, shelf and run together: the whole of a being written in this language"""
@@ -57,6 +62,8 @@ class Life:
         if own and own[0]: raise Wrong(f'{name} wants to be handed something; only another piece can do it')
         if own and own[1]: n=s.join('CALL',s.join('NUM',n),NONE,own[1])
         if not s.L.af_start(s.r,s.shelf,n): raise Wrong('something is still going' if s.r.top or s.r.owe else 'it lies too deep')
+    def __del__(s):
+        if getattr(s,'nat',None) is not None and s.nat.code: s.r.hard=None; s.L.af_native_end(s.nat,s.cap)
     def go(s,ticks=1<<60):      # as machine code wherever it can be, which changes nothing but the time it takes
         n=1<<20
         while s.fast:
@@ -677,7 +684,7 @@ def main(a):
         more=['-DAF_MADE=1','-I'+os.path.join(HERE,'core')]; files=[d+'/made.c',os.path.join(HERE,'core','native.c'),os.path.join(HERE,'core','run.c')]
         if ph:
             import phone; phone.build(files,out,more); print(f'{out}: {os.path.getsize(out):,} bytes, for Android; {len(want)} pieces as machine code; it keeps its life in {base}.life, where it is started'); return 0
-        cc=shlex.split(given(a,'--cc')) if '--cc' in a else CC; r=subprocess.run(cc+['-O3','-w',*more,*files,'-o',out]+(WINLIBS if os.name=='nt' and '--cc' not in a else [] if '--cc' in a else ['-ldl']),capture_output=True,text=True)
+        cc=shlex.split(given(a,'--cc')) if '--cc' in a else CC; r=subprocess.run(cc+['-O3','-w',*more,*files,'-o',out]+(WINLIBS if os.name=='nt' and '--cc' not in a else [] if '--cc' in a else ['-ldl','-pthread']),capture_output=True,text=True)
         if r.returncode: raise Wrong('the C compiler refused:\n'+r.stderr[:2000])
         print(f'{out}: {os.path.getsize(out):,} bytes; {len(want)} pieces as machine code; it keeps its life in {base}.life, where it is started'); return 0
     if what=='relive':

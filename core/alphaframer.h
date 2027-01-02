@@ -39,3 +39,9 @@ void af_flow(int32_t*m,uint32_t y,uint32_t W,uint32_t x,uint32_t n,uint32_t c,ui
 void af_grow(int32_t*m,uint32_t W,uint32_t e,uint32_t x,uint32_t n,uint32_t c,uint32_t k,int neg);
 void af_grow_fine(int32_t*m,uint32_t W,uint32_t R,uint32_t e,uint32_t x,uint32_t n,uint32_t c,uint32_t k,int neg);
 void af_grow_chance(int32_t*m,uint32_t W,uint32_t e,uint32_t x,uint32_t n,uint32_t c,uint32_t k,int neg,uint32_t seed);
+/* B lessons at once, where the lengths say so; the same as one after another */
+void af_flows(int32_t*m,uint32_t y,uint32_t W,uint32_t x,uint32_t yn,uint32_t Wn,uint32_t xn,uint32_t k,int neg);
+void af_grows(int32_t*m,uint32_t W,uint32_t R,uint32_t e,uint32_t x,uint32_t Wn,uint32_t en,uint32_t xn,uint32_t k,int neg,int how,uint32_t seed);      /* how: 0 rounded, 1 by chance, 2 fine */
+uint64_t af_cost(uint32_t yn,uint32_t Wn,uint32_t xn);      /* ticks, beside the one for the doing itself */
+extern void (*af_share)(void(*f)(void*,uint32_t,uint32_t),void*c,uint32_t n,uint64_t work);      /* many hands, if there are any (hands.c) */
+extern int (*af_card)(int32_t*m,uint32_t y,uint32_t W,uint32_t x,uint32_t n,uint32_t c,uint32_t B,uint32_t k,int neg,int grow);

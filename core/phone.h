@@ -31,4 +31,7 @@ int clock_gettime(int,struct timespec*); int nanosleep(const struct timespec*,st
 int mkdir(const char*,unsigned); int unlink(const char*); int lstat(const char*,struct stat*); int open(const char*,int,...); ssize_t read(int,void*,size_t); int close(int); int fsync(int); int fcntl(int,int,...); DIR*opendir(const char*); struct dirent*readdir(DIR*); int closedir(DIR*); void(*signal(int,void(*)(int)))(int); int*__errno(void);
 #define errno (*__errno())
 int select(int,fd_set*,fd_set*,fd_set*,struct timeval*); int socket(int,int,int); int accept(int,struct sockaddr*,socklen_t*); int bind(int,const struct sockaddr*,socklen_t); int listen(int,int); int getsockname(int,struct sockaddr*,socklen_t*); int setsockopt(int,int,int,const void*,socklen_t); ssize_t send(int,const void*,size_t,int); ssize_t recv(int,void*,size_t,int);
-void*mmap(void*,size_t,int,int,int,long); int mprotect(void*,size_t,int); void*dlopen(const char*,int); void*dlsym(void*,const char*);
+void*mmap(void*,size_t,int,int,int,long); int mprotect(void*,size_t,int); int munmap(void*,size_t); char*getenv(const char*); long sysconf(int); int sched_yield(void);
+#define _SC_NPROCESSORS_ONLN 97
+typedef long pthread_t; typedef struct { unsigned count; int rest[3]; } sem_t; int pthread_create(pthread_t*,const void*,void*(*)(void*),void*); int pthread_detach(pthread_t); int sem_init(sem_t*,int,unsigned); int sem_post(sem_t*); int sem_wait(sem_t*);
+ void*dlopen(const char*,int); void*dlsym(void*,const char*);

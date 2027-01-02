@@ -3,7 +3,7 @@ import os,sys,subprocess,tempfile,threading,json,time,ctypes; from http.server i
 here=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.dirname(here); sys.path.insert(0,ROOT); from af import *
 D=tempfile.mkdtemp(); bad=0; R=D+'/afrun'+('.exe' if os.name=='nt' else '')
 def check(n,ok,more=''): global bad; bad+=not ok; print('ok  ' if ok else 'FAIL',n,more)
-r=subprocess.run(CC+['-O2','-w',*(ROOT+'/core/'+x+'.c' for x in('alphaframer','native','run')),'-o',R]+(WINLIBS if os.name=='nt' else ['-ldl']),capture_output=True,text=True); check('it builds',not r.returncode,r.stderr[:300])
+r=subprocess.run(CC+['-O2','-w',*(ROOT+'/core/'+x+'.c' for x in('alphaframer','native','run')),'-o',R]+(WINLIBS if os.name=='nt' else ['-ldl','-pthread']),capture_output=True,text=True); check('it builds',not r.returncode,r.stderr[:300])
 BIG='가나다 é🍎\n'*300; seen=[]
 class H(BaseHTTPRequestHandler):
     def log_message(h,*a): pass

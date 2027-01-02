@@ -22,12 +22,14 @@ typedef uint32_t u; typedef int32_t i; typedef int64_t I; typedef uint64_t U;
 #elif defined(__x86_64__)||defined(_M_X64)
 #define X64 1
 #endif
+#include "hands.c"
+#include "card.c"
 static u over_(U a){ return a>1000000?1000000:(u)a; }
 /* ---- which pieces can be fast: 1 no, 2 yes and it holds a loop, 3 yes and straight on */
 static int vok(const Piece*P,u n){ const Piece*p=&P[n]; switch(p->op){ case TICKS: return 0; case NUM: case LOC: return 1; case CELL: return p->a<1u<<28; case AT: return p->a<1u<<28&&vok(P,p->b); case LAT: return vok(P,p->b); case ADR: return vok(P,p->a); default: return vok(P,p->a)&&vok(P,p->b); } }
 static int kind(Native*N,const Shelf*s,u n){ if(N->state[n]) return N->state[n]; const Piece*P=s->p,*p=&P[n]; int r=1,a,b; u t=1,w=0; switch(p->op){
     case NOP: r=3; break; case INC: case DEC: case MIX: case SET: case SWAP: if(vok(P,p->a)&&vok(P,p->b)){ r=3; w=2*(p->k&1); } break;
-    case FLOW: case GROW: if(!(p->k&64)&&!(p->op==GROW&&p->k&32)){ r=3; t=1+(P[p->op==FLOW?p->b:p->a].c+15)/16; } break;
+    case FLOW: case GROW: { U z=1+(p->op==FLOW?af_cost(P[p->a].c,P[p->b].c,P[p->c].c):af_cost(P[p->b].c,P[p->a].c,P[p->c].c)); if(!(p->k&64)&&!(p->op==GROW&&p->k&32)&&z<1u<<30){ r=3; t=(u)z; } } break;
     case THEN: a=kind(N,s,p->a); b=kind(N,s,p->b); if(a>1&&b>1){ r=a<b?a:b; t=over_((U)3+N->t[p->a]+N->t[p->b]); w=over_((U)N->w[p->a]+N->w[p->b]); } break;
     case IF: a=kind(N,s,p->b); b=kind(N,s,p->c); if(a>1&&b>1&&vok(P,p->a)){ r=a<b?a:b; t=over_((U)2+(N->t[p->b]>N->t[p->c]?N->t[p->b]:N->t[p->c])); w=over_((U)1+(N->w[p->b]>N->w[p->c]?N->w[p->b]:N->w[p->c])); } break;
     case AGAIN: if(kind(N,s,p->b)>1&&vok(P,p->a)) r=2; break; }
@@ -36,7 +38,7 @@ static int kind(Native*N,const Shelf*s,u n){ if(N->state[n]) return N->state[n];
 /* ---- what the fast pieces call */
 static void lay(Run*r,U mark,u node,u bits){ Frame*f=&r->st[r->top++]; f->mark=mark; f->node=node; f->k=bits>>16; f->back=0; f->ph=(uint8_t)bits; f->run=(uint8_t)(bits>>8); f->pad=0; f->pad2=0; }
 static void done(Run*r,U tr){ r->tr=tr; if(tr-r->low>(U)r->trmask+1) r->low=tr-r->trmask-1; }
-static void learn(Run*r,const Piece*P,u n){ const Piece*p=&P[n],*A=&P[p->a],*B=&P[p->b],*X=&P[p->c]; if(p->op==FLOW) af_flow(r->m,A->a,B->a,X->a,A->c,X->c,p->k&63u,0); else if(A->b) af_grow_fine(r->m,A->a,A->a+A->b,B->a,X->a,B->c,X->c,p->k&31u,0); else af_grow(r->m,A->a,B->a,X->a,B->c,X->c,p->k&31u,0); }
+static void learn(Run*r,const Piece*P,u n){ const Piece*p=&P[n],*A=&P[p->a],*B=&P[p->b],*X=&P[p->c]; if(p->op==FLOW) af_flows(r->m,A->a,B->a,X->a,A->c,B->c,X->c,p->k&63u,0); else af_grows(r->m,A->a,A->a+A->b,B->a,X->a,A->c,B->c,X->c,p->k&31u,0,A->b?2:0,0); }
 /* ---- writing instructions.  Seven registers hold what is being reckoned (a value of 250 parts never needs more), the rest what is always wanted. */
 typedef struct Up { const struct Up*up; u node; int mark; int k; u ph; } Up;                  /* mark: where the count of rounds stands, or -1.  k: 0, 1, or 2+ where the chosen side stands */
 typedef struct { u at[3]; int n; const Up*up; } Stub;
@@ -101,6 +103,8 @@ static void argi(W*w,int a,U v){ u r=ARG_[a]; b1(w,0x48|r>>3); b1(w,0xB8|(r&7));
 static void argrun(W*w){ rr(w,1,0x8B,ARG_[0],BX); }
 static void argslot(W*w,int a,int s){ md(w,1,0x8B,ARG_[a],SP,SLOT(s)); }
 static void argtr(W*w,int a){ rr(w,1,0x8B,ARG_[a],TR); }
+static void stand(W*w,int s){ md(w,1,0x89,LEFT,SP,SLOT(s+1)); md(w,1,0x89,TR,SP,SLOT(s+2)); md(w,1,0x8B,AX,SP,S_LIM); md(w,1,0x89,AX,SP,SLOT(s+3)); md(w,1,0x8D,ARG_[2],SP,SLOT(s)); }
+static void stood(W*w,int s){ md(w,1,0x8B,LEFT,SP,SLOT(s+1)); md(w,1,0x8B,TR,SP,SLOT(s+2)); }
 static void shl16(W*w,int a){ rr(w,0,0xC1,4,ARG_[a]); b1(w,16); }
 static void ori(W*w,int a,u v){ ri(w,0,1,ARG_[a],v); }
 static void call(W*w,void*f){ b1(w,0x48); b1(w,0xB8); U v=(U)(uintptr_t)f; b4(w,(u)v); b4(w,(u)(v>>32)); b1(w,0xFF); b1(w,0xD0); }
@@ -163,6 +167,8 @@ static void argi(W*w,int a,U v){ im8(w,(u)a,v); }
 static void argrun(W*w){ r3(w,0xAA0003E0,0,0,RUN_); }
 static void argslot(W*w,int a,int s){ sp8(w,1,(u)a,SLOT(s)); }
 static void argtr(W*w,int a){ r3(w,0xAA0003E0,(u)a,0,TR_); }
+static void stand(W*w,int s){ sp8(w,0,LEFT_,SLOT(s+1)); sp8(w,0,TR_,SLOT(s+2)); sp8(w,0,LIM_,SLOT(s+3)); o(w,0x91000000|SLOT(s)<<10|31<<5|2); }
+static void stood(W*w,int s){ sp8(w,1,LEFT_,SLOT(s+1)); sp8(w,1,TR_,SLOT(s+2)); }
 static void shl16(W*w,int a){ o(w,0x53103C00|(u)a<<5|(u)a); }
 static void ori(W*w,int a,u v){ if(v){ im(w,X1,v); r3(w,0x2A000000,(u)a,(u)a,X1); } }
 static void call(W*w,void*f){ im8(w,X1,(U)(uintptr_t)f); o(w,0xD63F0000|X1<<5); }
@@ -210,10 +216,13 @@ static u flat(W*w,u n){ const Piece*p=&w->P[n]; if(w->bad) return 0; switch(p->o
 static const Up*above(W*w,const Up*up,u node,int mark,int k,u ph){ if(w->nu>=MAXUP){ w->bad=1; return up; } Up*x=&w->u[w->nu++]; x->up=up; x->node=node; x->mark=mark; x->k=k; x->ph=ph; return x; }
 static void check(W*w,u ticks,u words,const Up*up){ if(w->ns>=MAXSTUB){ w->bad=1; return; } Stub*s=&w->s[w->ns++]; s->up=up; s->at[0]=need_left(w,ticks); s->at[1]=need_trail(w,words); s->n=2; }
 static int slot(W*w){ if(w->slots>=MAXSLOT) w->bad=1; return w->slots++; }
+/* before a loop is lived round by round: might it be lived in blocks, by many hands?  (hands.c) */
+static void manyhands(W*w,u n,int k){ const Piece*p=&w->P[n]; Nest*M=w->N->nests[n]; if(!M){ Nest t; if(!nest(w->P,n,&t)) return; M=malloc(sizeof t); if(!M) return; *M=t; w->N->nests[n]=M; } if(w->slots!=k+1) return; for(int q=0;q<3;q++) (void)slot(w);
+    const Piece*c=&w->P[p->a]; if(needs(w->P,c->b)>5) return; value(w,c->b,0); value(w,c->a,1); alu(w,SUB,0,1); cmpi(w,0,M->two||af_eager?2:512); u no=jcc(w,LT_); stand(w,k); argrun(w); argi(w,1,(U)(uintptr_t)M); call(w,(void*)rows); stood(w,k); land(w,no,w->n); }
 static void gen(W*w,u n,const Up*up){ const Piece*p=&w->P[n]; Native*N=w->N; if(w->bad) return; if(N->state[n]==3&&N->t[n]<1000000){ check(w,N->t[n],N->w[n],above(w,up,n,-1,0,0)); u t=flat(w,n); spend(w,t); return; }
     if(p->op==THEN){ check(w,1,0,above(w,up,n,-1,0,0)); spend(w,1); gen(w,p->a,above(w,up,n,-1,0,0x100)); check(w,1,0,above(w,up,n,-1,0,1)); spend(w,1); gen(w,p->b,above(w,up,n,-1,0,0x101)); check(w,1,0,above(w,up,n,-1,0,2)); spend(w,1); return; }
     if(p->op==IF){ int q=slot(w); check(w,1,0,above(w,up,n,-1,0,0)); spend(w,1); u a=unless(w,p->a); keepi(w,q,1); gen(w,p->b,above(w,up,n,-1,1,0x100)); u b=jmp(w); land(w,a,w->n); keepi(w,q,0); gen(w,p->c,above(w,up,n,-1,0,0x100)); land(w,b,w->n); check(w,1,1,above(w,up,n,-1,2+q,1)); spend(w,1); noteslot(w,q,0); return; }
-    if(p->op!=AGAIN){ w->bad=1; return; } int k=0; if(up||w->slots!=1){ k=slot(w); zero(w,k); } u top=w->n; check(w,1,2,above(w,up,n,k,0,0)); spend(w,1); u out=unless(w,p->a); gen(w,p->b,above(w,up,n,k,0,0x100)); one_more(w,k); u j=jmp(w); land(w,j,top); land(w,out,w->n); noteslot(w,k,0); noteslot(w,k,1); }
+    if(p->op!=AGAIN){ w->bad=1; return; } int k=0; if(up||w->slots!=1){ k=slot(w); zero(w,k); } manyhands(w,n,k); u top=w->n; check(w,1,2,above(w,up,n,k,0,0)); spend(w,1); u out=unless(w,p->a); gen(w,p->b,above(w,up,n,k,0,0x100)); one_more(w,k); u j=jmp(w); land(w,j,top); land(w,out,w->n); noteslot(w,k,0); noteslot(w,k,1); }
 static void lays(W*w,const Up*x){ if(!x||w->bad) return; lays(w,x->up); argrun(w); if(x->mark<0) argi(w,1,0); else argslot(w,1,x->mark); if(x->k<2) argi(w,3,(U)x->k<<16|x->ph); else { argslot(w,3,x->k-2); shl16(w,3); ori(w,3,x->ph); } argi(w,2,x->node); call(w,(void*)lay); }
 static u make(W*w,u n){ /* how many bytes, or 0 */
     w->n=0; w->bad=w->ns=w->nu=w->slots=0; w->top=0; u at=begin(w); int lp=w->P[n].op==AGAIN; if(lp) fromslot(w,slot(w)); u ow=need_own(w),first=w->n; gen(w,n,0); u out=w->n,e; end(w,at); e=w->n; endfix(w,e,(u)w->slots);
@@ -228,6 +237,14 @@ static int open_(Native*N,int writing){
     return !mprotect(N->code,N->cap,writing?PROT_READ|PROT_WRITE:PROT_READ|PROT_EXEC);
 #endif
 }
+void af_native_end(Native*N,uint32_t cap){ if(N->nests) for(u j=0;j<cap;j++) free(N->nests[j]); free(N->nests); free(N->hard); free(N->state); free(N->want); free(N->t); free(N->w);
+#ifdef AF_BARE
+#elif defined(_WIN32)
+    if(N->code) VirtualFree(N->code,0,MEM_RELEASE);
+#else
+    if(N->code) munmap(N->code,N->cap);
+#endif
+    memset(N,0,sizeof*N); N->off=1; }
 int af_native(Native*N,Run*r,Shelf*s,int all){ u n=s->n; if(N->off) return 0;
     if(!N->hard){ N->cap=1u<<24; u c=s->cap;
 #ifdef AF_BARE
@@ -237,8 +254,8 @@ int af_native(Native*N,Run*r,Shelf*s,int all){ u n=s->n; if(N->off) return 0;
 #else
         N->code=mmap(0,N->cap,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0); if(N->code==MAP_FAILED) N->code=0;
 #endif
-        N->hard=calloc(c,sizeof*N->hard); N->state=calloc(c,1); N->want=calloc(c,1); N->t=calloc(c,4); N->w=calloc(c,4); if(!N->code||!N->hard||!N->state||!N->want||!N->t||!N->w){ N->off=1; return 0; } N->fresh=s->fresh+1; all=1; }
-    if(s->melts!=N->melts){ N->melts=s->melts; for(u j=s->born;j<s->cap;j++){ N->hard[j]=0; N->state[j]=0; } N->at=N->keep; N->fresh=s->fresh+1; all=1; }
+        N->hard=calloc(c,sizeof*N->hard); N->state=calloc(c,1); N->want=calloc(c,1); N->t=calloc(c,4); N->w=calloc(c,4); N->nests=calloc(c,sizeof*N->nests); if(!N->nests||!N->code||!N->hard||!N->state||!N->want||!N->t||!N->w){ N->off=1; return 0; } if(!H_hands()){ (void)af_hands(0); (void)af_cards(1); } N->fresh=s->fresh+1; all=1; }
+    if(s->melts!=N->melts){ N->melts=s->melts; for(u j=s->born;j<s->cap;j++){ N->hard[j]=0; N->state[j]=0; free(N->nests[j]); N->nests[j]=0; } N->at=N->keep; N->fresh=s->fresh+1; all=1; }
     r->hard=N->hard; if(s->fresh==N->fresh) return (int)N->made; if(!all&&s->fresh-N->fresh<n/8&&++N->waits<16) return (int)N->made; N->waits=0; N->fresh=s->fresh;
     memset(N->want,0,n); const Piece*P=s->p; for(u j=0;j<n;j++) if(P[j].op>=INC) (void)kind(N,s,j);
     for(u j=0;j<n;j++){ const Piece*p=&P[j]; u a=NONE,b=NONE; int v=N->state[j]>1?1:2; if(p->op==THEN){ a=p->a; b=p->b; } else if(p->op==AGAIN) a=p->b; else if(p->op==IF){ a=p->b; b=p->c; } else if(p->op==TRY) a=p->a; else if((p->op==DO||p->op==CALL)&&P[p->a].op==NUM&&P[p->a].a<n&&P[P[p->a].a].op>=INC){ a=P[p->a].a; v=2; } if(a!=NONE) N->want[a]|=(uint8_t)v; if(b!=NONE) N->want[b]|=(uint8_t)v; }      /* inside a fast one: 1.  Lived by itself: 2 */
@@ -247,5 +264,6 @@ int af_native(Native*N,Run*r,Shelf*s,int all){ u n=s->n; if(N->off) return 0;
             N->hard[j]=(Hard)(uintptr_t)w.c; N->at+=(k+15)&~(size_t)15; N->made++; } if(!pass) N->keep=N->at; }
     free(w.s); free(w.u); if(opened){ if(!open_(N,0)){ N->off=1; r->hard=0; return 0; } ready(N->code+from,N->at-from); } return (int)N->made; }
 #else
+void af_native_end(Native*N,uint32_t cap){ (void)N; (void)cap; }
 int af_native(Native*N,Run*r,Shelf*s,int all){ (void)kind; (void)N; (void)r; (void)s; (void)all; return 0; }
 #endif

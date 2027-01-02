@@ -1,6 +1,6 @@
 # Alphaframer
 
-The language ATANOR is made of. v0.7, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
+The language ATANOR is made of. v0.8, 2027-01-02. All of it on one page: [LANGUAGE.md](LANGUAGE.md). Early: everything may still change except the promises below.
 
 Languages so far are written by people, for people, for a program that is started and ends. Alphaframer is for something that goes on living and learning.
 
@@ -76,10 +76,28 @@ clang -O2 core/alphaframer.c tests/fuzz.c -o fuzz && ./fuzz 1 300
 
 How far a link still is from the truth after learning in very small steps (`tests/test_fine.py`; links go from -2000 to 2900): with steps of 1/2^23, rounded 665, by chance 2, fine 0.
 
+## Many hands, and the graphics card
+
+Nothing to write for it, and nothing of it is seen: same cells, same trail, same ticks, same undoing, whether one hand did it or sixteen or the card. It can be so because all numbers are whole: in whatever order they are added, the sum is the same (with fractions it is not).
+
+- **Loops over rows** (`each i below n: y[i] = max(x[i], 0)`, one such loop inside another, sums): when the loop begins, and with the numbers that stand in the cells at that moment, the life checks that no round touches what another writes. If so, the rounds are lived in blocks of 256 and by many hands; if not, one after another as before.
+- **Many lessons at once**: in `flow` and `grow` the rows of y and x may hold B lessons one after another. It comes to the same as B flows or grows one after another, to the last bit.
+- **The card** is lent big flows and grows through OpenCL, which comes with its driver. The truth stays in the cells; the first work is done on both, and a card that differs by one bit is not asked again. Which is quicker is measured as the life goes on.
+
+256 lessons at once (guess, blame, learn), milliseconds, all with the same bits; carrying to the card and back is in it:
+
+| links | one hand | 4 hands | 16 hands | with the card |
+|---|---|---|---|---|
+| 256 x 257 | 2.6 | 0.8 | 0.3 | 0.3 (left to the hands) |
+| 1024 x 1024 | 38 | 9.8 | 3.6 | 2.0 |
+| 4096 x 4096 | 800 | 216 | 77 | 39 |
+
+`AF_HANDS=1` and `AF_CARD=0` in the surroundings turn them off. Checked by `tests/test_hands.py` (loops by lot, the blocks also lived from last to first), `tests/test_card.py`, and `tests/spoil_hands.py` (the code spoilt in 23 places: all noticed). Known elsewhere as dependence tests at run time, vectorising and batching; new is at most that undoing and ticks go with it.
+
 ## Not there yet
 
 - **Never yet run on a real phone.** The phone program is built, asks nothing of Android that Android has not, and its machine code was read by LLVM's disassembler and lived instruction by instruction beside the slow form (`tests/test_arm.py`: 1.5 million instructions, none wrong). How fast it is there nobody has measured.
-- No GPU, one thread. Pieces that call others, try, imagine or make go through the core; only reckoning, choices, loops and learning become machine code.
+- The many hands and the card were tried on one PC (i9, RTX 5080; the hands also on Linux), never on a phone or another maker's card. Pieces that call others, try, imagine or make go through the core; only reckoning, choices, loops and learning become machine code.
 - Reading a text needs Python; living does not. The window of its own is there on Windows only; elsewhere the page in the browser is the window. The camera always goes through the page. The window, the keys and the mouse were tried by a program; loudspeaker, microphone and camera with made signals on the page only, and through Windows itself not at all.
 - On Linux and Android FETCH borrows libcurl if it is there; else it says so and stays shut.
 - No records, no fractions but by hand (`num`), no `and then`. A piece has at most 256 cells of its own.

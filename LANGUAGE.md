@@ -81,6 +81,7 @@ Only CLOCK, CHANCE and the keyboard are open by themselves. The one who runs a l
 ## Learning and seeing oneself
 ```
 flow y += W * x >> 12          # y[j] += (sum of W[j,z] * x[z]) >> 12, rounded; W' * x the other way round
+                               # y and x may hold B lessons one after another (y[B * n], x[B * c], W[n * c]): the same as B flows, or B grows, one after another, but much faster
 grow W += e * x >> 16          # W[j,z] += e[j] * x[z] >> 16, rounded: less than a half is lost; with `by chance` after it, not lost in the long run
                                # if W was born `cell W[N] fine`, nothing is ever lost: behind every cell lies a finer half, 32 bits more, which only `grow` sees. `&W[N] fine` takes such a row
 look k at p part 0             # a part of piece p: 0 its kind, 1 k, 3 4 5 its a b c

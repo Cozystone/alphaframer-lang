@@ -69,17 +69,16 @@ def harden(L,names,write=False):
         if o=='THEN': a,b=cost(p.a),cost(p.b); return a and b and (3+a[0]+b[0],a[1]+b[1])
         if o=='IF': a,b=cost(p.b),cost(p.c); return a and b and (2+max(a[0],b[0]),1+max(a[1],b[1]))
         if o=='NOP': return 1,0
-        if o=='FLOW': return 1+(P[p.b].c+15)//16,0
-        if o=='GROW': return 1+(P[p.a].c+15)//16,0
+        if o=='FLOW': return 1+L.L.af_cost(P[p.a].c,P[p.b].c,P[p.c].c),0
+        if o=='GROW': return 1+L.L.af_cost(P[p.b].c,P[p.a].c,P[p.c].c),0
         return 1,2*(p.k&1)
     def flat(n):          # code, and the ticks it always takes
         p=P[n]; o=NAME[p.op]
         if o=='NOP': return '',1
         if o=='THEN': a,x=flat(p.a); b,y=flat(p.b); return a+b,x+y+3
         if o=='IF': a,x=flat(p.b); b,y=flat(p.c); return f'if({v(p.a)}){{ {a} left-={x}; NOTE(1); }} else {{ {b} left-={y}; NOTE(0); }}\n',2
-        if o=='FLOW': y,w,x=P[p.a],P[p.b],P[p.c]; return f'af_flow(r->m,{y.a}u,{w.a}u,{x.a}u,{y.c}u,{x.c}u,{p.k&63}u,0);\n',cost(n)[0]
-        if o=='GROW' and P[p.a].b: w,y,x=P[p.a],P[p.b],P[p.c]; return f'af_grow_fine(r->m,{w.a}u,{w.a+w.b}u,{y.a}u,{x.a}u,{y.c}u,{x.c}u,{p.k&31}u,0);\n',cost(n)[0]
-        if o=='GROW': w,y,x=P[p.a],P[p.b],P[p.c]; return f'af_grow(r->m,{w.a}u,{y.a}u,{x.a}u,{y.c}u,{x.c}u,{p.k&31}u,0);\n',cost(n)[0]
+        if o=='FLOW': y,w,x=P[p.a],P[p.b],P[p.c]; return f'af_flows(r->m,{y.a}u,{w.a}u,{x.a}u,{y.c}u,{w.c}u,{x.c}u,{p.k&63}u,0);\n',cost(n)[0]
+        if o=='GROW': w,y,x=P[p.a],P[p.b],P[p.c]; return f'af_grows(r->m,{w.a}u,{w.a+w.b}u,{y.a}u,{x.a}u,{w.c}u,{y.c}u,{x.c}u,{p.k&31}u,0,{2 if w.b else 0},0u);\n',cost(n)[0]
         if o=='SWAP': return f'{{ u x={where(p.a)},y={where(p.b)}; {"NOTE(x); NOTE(y);" if p.k&1 else ""} i t=m[x]; m[x]=m[y]; m[y]=t; }}\n',1
         e={'SET':'x','MIX':'m[t]^x','INC':'(i)((u)m[t]+(u)x)','DEC':'(i)((u)m[t]-(u)x)'}[o]
         return f'{{ u t={where(p.a)}; i x={v(p.b)}; {"NOTE(t); NOTE(m[t]);" if p.k&1 else ""} m[t]={e}; }}\n',1

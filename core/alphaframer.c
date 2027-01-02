@@ -4,6 +4,9 @@ _Static_assert(sizeof(Piece)==20&&sizeof(Frame)==24,"records have one size every
 static u mix(u op,u k,u a,u b,u c){ u x=(op|k<<8)*0x9E3779B1u^a*0x85EBCA77u; x^=x>>13; x=x*0xC2B2AE3Du^b; x^=x>>15; x=x*0x27D4EB2Fu^c; x^=x>>12; x*=0x297A2D39u; return x^(x>>15); }
 static int over(u a,u n,u b,u m){ return a<b+m&&b<a+n; }
 /* ---- joining */
+/* how many lessons stand in the rows of a flow or a grow: B with y = B x n, x = B x c, W = n x c; 0 if they do not fit */
+static u lots(u y,u x,u W){ U q=(U)y*x; if(q==W) return W?1:0; if(!W||q%W) return 0; q/=W; u b=0; for(u h=1u<<31;h;h>>=1) if((U)(b|h)*(b|h)<=q) b|=h; return b&&(U)b*b==q&&y%b==0&&x%b==0&&(U)(y/b)*(x/b)==W?b:0; }
+U af_cost(u y,u W,u x){ return ((U)lots(y,x,W)*W+15)/16; }
 static int value(const Shelf*s,u n){ return n<s->n&&s->p[n].op<ARR; }
 static int doing(const Shelf*s,u n){ return n<s->n&&s->p[n].op>=INC; }
 static int place(const Shelf*s,u n){ return n<s->n&&s->p[n].op>=CELL&&s->p[n].op<=REF; }
@@ -51,7 +54,7 @@ u af_join(Shelf*s,int op,int k,u a,u b,u c){ const Piece*P=s->p; u w=1;
     case ASK: return (a==NONE||row(s,a))&&value(s,b)&&(c==NONE||row(s,c))&&(a!=NONE||c!=NONE)?put(s,ASK,0,1,a,b,c):NONE;      /* row a is put to door b, and the answer fills row c: first how many came, then they */
     case CALL: return value(s,a)&&(b==NONE||(b<s->n&&P[b].op==ARG))&&c<=256&&(b==NONE||P[b].w<=c)?put(s,CALL,0,1,a,b,c):NONE;      /* piece a with c cells of its own, the first of them what it is handed */
     case FLOW: case GROW: { if(!row(s,a)||!row(s,b)||!row(s,c)||k<0||P[a].k||P[b].k||P[c].k) return NONE; k&=63; const Piece*y=&P[a],*W=&P[b],*x=&P[c]; if(op==GROW){ y=&P[b]; W=&P[a]; }    /* GROW W += y * x */
-        if((U)y->c*x->c!=W->c) return NONE; int still=y->op==ARR&&W->op==ARR&&x->op==ARR; const Piece*t=&P[a]; if(still) for(int z=0;z<2;z++){ const Piece*o=&P[z?b:c]; if(over(t->a,t->c,o->a,o->c)||(op==GROW&&t->b&&over(t->a+t->b,t->c,o->a,o->c))) return NONE; } if(op==GROW&&W->b&&k&32) return NONE;
+        if(!lots(y->c,x->c,W->c)) return NONE; int still=y->op==ARR&&W->op==ARR&&x->op==ARR; const Piece*t=&P[a]; if(still) for(int z=0;z<2;z++){ const Piece*o=&P[z?b:c]; if(over(t->a,t->c,o->a,o->c)||(op==GROW&&t->b&&over(t->a+t->b,t->c,o->a,o->c))) return NONE; } if(op==GROW&&W->b&&k&32) return NONE;
         return put(s,(u)op,(u)k|(still?0:64u),1,a,b,c); } }
     if(op>=ADD&&op<=NE){ if(!value(s,a)||!value(s,b)) return NONE; w=P[a].w+P[b].w+1u; return w>VMAX?NONE:put(s,(u)op,0,w,a,b,0); }
     return NONE; }
@@ -82,6 +85,26 @@ void af_grow(i*m,u W,u e,u x,u n,u c,u k,int neg){ const i*E=m+e,*X=m+x; u g=k&3
 void af_grow_chance(i*m,u W,u e,u x,u n,u c,u k,int neg,u seed){ const i*E=m+e,*X=m+x; u g=k&31,low=g?(1u<<g)-1:0; for(u j=0;j<n;j++){ I v=E[j]; i*q=m+W+(U)j*c; u s0=seed+j*c; for(u z=0;z<c;z++){ u h=(s0+z)*0x9E3779B1u; h^=h>>15; h*=0x85EBCA77u; h^=h>>13; h*=0xC2B2AE3Du; h^=h>>16; u d=rsh((U)(v*X[z])+(h&low),g); q[z]=(i)(neg?(u)q[z]-d:(u)q[z]+d); } } }
 /* W and R together are one number of 64 bits each: nothing is rounded, so nothing is lost, and taking it back is exact. */
 void af_grow_fine(i*m,u W,u R,u e,u x,u n,u c,u k,int neg){ const i*E=m+e,*X=m+x; u g=32-(k&31); for(u j=0;j<n;j++){ I v=E[j]; i*q=m+W+(U)j*c,*t=m+R+(U)j*c; for(u z=0;z<c;z++){ U d=(U)(v*X[z])<<g; if(neg) d=0-d; u lo=(u)d,hi=(u)(d>>32),f=(u)t[z]+lo; t[z]=(i)f; q[z]=(i)((u)q[z]+hi+(f<lo)); } } }
+/* Many lessons at once: y and x hold B rows one after another, and it comes to the same as B flows or grows one after another, to the last bit.
+   Whole numbers add up to the same in whatever order, so many hands may share the work: af_share, if somebody has set it, lives f(c,from,to) over all of 0..n, in pieces, in any order. */
+void (*af_share)(void(*f)(void*,u,u),void*c,u n,U work)=0;
+int (*af_card)(i*m,u y,u W,u x,u n,u c,u B,u k,int neg,int grow)=0;      /* a graphics card that may take a big flow or grow; 1 if it is done */
+typedef struct { i*m; u y,W,R,x,n,c,B,k,seed; int neg,how; } Job;
+static void share(Job*q,void(*f)(void*,u,u),u n){ U work=(U)q->n*q->c*q->B; if(af_share&&n>1&&work>=150000) af_share(f,q,n,work); else f(q,0,n); }
+static void flow_rows(void*v,u from,u to){ const Job*q=v;
+    if(q->k&32&&to-from>1){ i*m=q->m; u n=q->n,c=q->c,g=q->k&31; U half=g?(U)1<<(g-1):0;      /* each row of links is fetched once for eight lessons */
+        for(u f=from;f<to;f+=8) for(u a=0;a<n;a+=64){ U t[8][64]; u h=to-f<8?to-f:8,e=n-a<64?n-a:64; for(u b=0;b<h;b++) for(u j=0;j<e;j++) t[b][j]=half;
+            for(u z=0;z<c;z++){ const i*w=m+q->W+(U)z*n+a; for(u b=0;b<h;b++){ I x=m[q->x+(f+b)*c+z]; if(x) for(u j=0;j<e;j++) t[b][j]+=(U)(w[j]*x); } }
+            for(u b=0;b<h;b++){ i*y=m+q->y+(f+b)*n+a; for(u j=0;j<e;j++){ u d=rsh(t[b][j],g); y[j]=(i)(q->neg?(u)y[j]-d:(u)y[j]+d); } } } return; }
+    if(q->k&32||q->n<16){ for(u b=from;b<to;b++) af_flow(q->m,q->y+b*q->n,q->W,q->x+b*q->c,q->n,q->c,q->k,q->neg); return; }
+    i*m=q->m; u n=q->n,c=q->c,g=q->k&31; U half=g?(U)1<<(g-1):0;
+    for(u a=from;a<to;a+=16){ u e=to-a<16?to:a+16; for(u j=0;j<n;j++){ const i*w=m+q->W+(U)j*c; for(u b=a;b<e;b++){ const i*X=m+q->x+(U)b*c; U t=half; for(u z=0;z<c;z++) t+=(U)((I)w[z]*X[z]); u d=rsh(t,g); i*y=m+q->y+(U)b*n+j; *y=(i)(q->neg?(u)*y-d:(u)*y+d); } } } }
+static void flow_part(void*v,u from,u to){ const Job*q=v; af_flow(q->m,q->y+from,q->W+from*q->c,q->x,to-from,q->c,q->k,q->neg); }
+static void grow_rows(void*v,u from,u to){ const Job*q=v; i*m=q->m; u n=q->n,c=q->c; for(u j=from;j<to;j++) for(u b=0;b<q->B;b++){ u e=q->y+b*n+j; if(!m[e]&&(q->how!=1)) continue; u w=q->W+j*c,x=q->x+b*c;
+    if(q->how==0) af_grow(m,w,e,x,1,c,q->k,q->neg); else if(q->how==2) af_grow_fine(m,w,q->R+j*c,e,x,1,c,q->k,q->neg); else af_grow_chance(m,w,e,x,1,c,q->k,q->neg,q->seed+(b*n+j)*c); } }
+void af_flows(i*m,u y,u W,u x,u yn,u Wn,u xn,u k,int neg){ u B=lots(yn,xn,Wn); if(!B) return; Job q={m,y,W,0,x,yn/B,xn/B,B,k,0,neg,0}; if(B==1&&(!af_share||Wn<150000)){ af_flow(m,y,W,x,yn,xn,k,neg); return; } if(af_card&&af_card(m,y,W,x,q.n,q.c,B,k,neg,0)) return; if(B<16&&!(k&32)) for(u b=0;b<B;b++){ share(&q,flow_part,q.n); q.y+=q.n; q.x+=q.c; } else share(&q,flow_rows,B); }
+/* how: 0 rounded, 1 by chance, 2 fine, with the finer half at R */
+void af_grows(i*m,u W,u R,u e,u x,u Wn,u en,u xn,u k,int neg,int how,u seed){ u B=lots(en,xn,Wn); if(!B) return; if(B==1&&(!af_share||Wn<150000)){ if(how==0) af_grow(m,W,e,x,en,xn,k,neg); else if(how==2) af_grow_fine(m,W,R,e,x,en,xn,k,neg); else af_grow_chance(m,W,e,x,en,xn,k,neg,seed); return; } Job q={m,e,W,R,x,en/B,xn/B,B,k,seed,neg,how}; if(!how&&af_card&&af_card(m,e,W,x,q.n,q.c,B,k,neg,1)) return; share(&q,grow_rows,q.n); }
 static u spot(const Run*r,const Shelf*s,const Piece*p){ if(p->op==ARR) return p->a; if(p->op==LARR) return p->a+p->c<=r->size?r->base+p->a:NONE; (void)s; u t=(u)af_value(r,s,p->a); return t<r->cells&&p->c<=r->cells-t?t:NONE; }
 static u span(const Run*r,const Shelf*s,const Piece*p,u*n){ if(!p->k){ u t=spot(r,s,p); *n=t==NONE?0:p->c; return t; } u t=(u)af_value(r,s,p->a); i l=af_value(r,s,p->b); *n=0; if(l<=0||t>=r->cells||(u)l>r->cells-t) return NONE; *n=(u)l; return t; }      /* a row whose length may stand in a cell */
 /* ---- running */
@@ -151,5 +174,5 @@ int af_go(Run*r,Shelf*s,I left){ i*m=r->m; for(;;){ next:
         case LOOK: case MAKE: if(b) unwrite(r); else { u t=where(r,s,p->a); if(t!=NONE&&!mine(r,s,t,1)) GIVEUP; i v=-1; if(p->op==LOOK){ u n=(u)af_value(r,s,p->b); i c=af_value(r,s,p->c); const Piece*q=n<s->n&&s->p[n].op!=GONE?&s->p[n]:0; v=c==6?(i)s->n:!q?-1:c==0?q->op:c==1?q->k:c==2?q->w:c==3?(i)q->a:c==4?(i)q->b:c==5?(i)q->c:-1; }
                 else { u o=spot(r,s,&s->p[p->b]); if(o!=NONE){ const i*z=m+o; v=(i)af_join(s,z[0],z[1]&255,(u)z[2],(u)z[3],(u)z[4]); if(v==-1&&s->n>=s->cap){ r->owe=s->n/16+1; r->ticks+=r->owe; if(af_melt(r,s)) v=(i)af_join(s,z[0],z[1]&255,(u)z[2],(u)z[3],(u)z[4]); } } } note(r,t); note(r,t==NONE?0:(u)m[t]); if(t!=NONE) m[t]=v; } POP; break;
         case FLOW: case GROW: { const Piece*A=&s->p[p->a],*B=&s->p[p->b],*X=&s->p[p->c]; u a,w,x,seed=0,fine=p->op==GROW&&!A->k?A->b:0; if(b&&p->op==GROW&&p->k&32) seed=back(r); if(b&&p->k&64){ x=back(r); w=back(r); a=back(r); } else { a=spot(r,s,A); w=spot(r,s,B); x=spot(r,s,X); if(a!=NONE&&w!=NONE&&x!=NONE&&p->k&64&&(over(a,A->c,w,B->c)||over(a,A->c,x,X->c)||(fine&&(fine>r->cells-a||A->c>r->cells-a-fine||over(a+fine,A->c,w,B->c)||over(a+fine,A->c,x,X->c))))) a=NONE; if(a==NONE||w==NONE||x==NONE){ a=w=x=NONE; r->slips+=(u)!b; } else if(!b&&!mine(r,s,a,A->c)) GIVEUP; else if(!b&&r->wlen!=NONE&&a-r->wlo<r->wlen&&A->c>r->wlen-(a-r->wlo)) GIVEUP; else if(!b&&fine&&(!mine(r,s,a+fine,A->c)||(r->wlen!=NONE&&a+fine-r->wlo<r->wlen&&A->c>r->wlen-(a+fine-r->wlo)))) GIVEUP; if(!b&&p->k&64){ note(r,a); note(r,w); note(r,x); } if(!b&&p->op==GROW&&p->k&32) note(r,seed=(u)r->ticks*0x2545F491u); }
-            if(a<r->cells&&w<r->cells&&x<r->cells){ if(p->op==FLOW) af_flow(m,a,w,x,A->c,X->c,p->k&63,b); else if(fine) af_grow_fine(m,a,a+fine,w,x,B->c,X->c,p->k&31,b); else if(p->k&32) af_grow_chance(m,a,w,x,B->c,X->c,p->k&31,b,seed); else af_grow(m,a,w,x,B->c,X->c,p->k&31,b); } U cost=((p->op==FLOW?B->c:A->c)+15)/16; r->owe=cost; r->ticks+=cost; POP; } break;
+            if(a<r->cells&&w<r->cells&&x<r->cells){ if(p->op==FLOW) af_flows(m,a,w,x,A->c,B->c,X->c,p->k&63,b); else af_grows(m,a,a+fine,w,x,A->c,B->c,X->c,p->k&31,b,fine?2:p->k&32?1:0,seed); } U cost=p->op==FLOW?af_cost(A->c,B->c,X->c):af_cost(B->c,A->c,X->c); r->owe=cost; r->ticks+=cost; POP; } break;
         default: POP; } } }
