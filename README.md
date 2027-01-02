@@ -97,7 +97,7 @@ Nothing to write for it, and nothing of it is seen: same cells, same trail, same
 ## Not there yet
 
 - **Never yet run on a real phone.** The phone program is built, asks nothing of Android that Android has not, and its machine code was read by LLVM's disassembler and lived instruction by instruction beside the slow form (`tests/test_arm.py`: 1.5 million instructions, none wrong). How fast it is there nobody has measured.
-- The many hands and the card were tried on one PC (i9, RTX 5080; the hands also on Linux), never on a phone or another maker's card. Pieces that call others, try, imagine or make go through the core; only reckoning, choices, loops and learning become machine code.
+- The many hands and the card were tried on one PC (Ryzen 9 9950X3D, RTX 5080; the hands also on Linux), never on a phone or another maker's card. Pieces that call others, try, imagine or make go through the core; only reckoning, choices, loops and learning become machine code.
 - Reading a text needs Python; living does not. The window of its own is there on Windows only; elsewhere the page in the browser is the window. The camera always goes through the page. The window, the keys and the mouse were tried by a program; loudspeaker, microphone and camera with made signals on the page only, and through Windows itself not at all.
 - On Linux and Android FETCH borrows libcurl if it is there; else it says so and stays shut.
 - No records, no fractions but by hand (`num`), no `and then`. A piece has at most 256 cells of its own.
