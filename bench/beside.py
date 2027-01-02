@@ -92,19 +92,21 @@ def best(f):
     b=9e9
     for _ in range(3): t=f(); b=min(b,t)
     return b*1000
-print(f'{"milliseconds":42s}{"Alphaframer":>12s}{"hardened":>10s}{"Python":>10s}{"C -O3":>9s}{"hardened/C":>12s}')
+print(f'{"milliseconds":42s}{"slow form":>12s}{"by itself":>10s}{"clang":>10s}{"Python":>10s}{"C -O3":>9s}{"itself/C":>12s}')
 for name,(af,out,n,py,c) in JOBS.items():
     ans=[]
-    def ours(hard):
+    def ours(way):
         L=read(af,trail=1<<14); 
-        if hard: L.harden()
+        L.fast=way==1
+        if way==1: L.L.af_native(L.nat,L.r,L.shelf,1)
+        if way==2: L.harden()
         t=time.perf_counter(); L.do('live'); t=time.perf_counter()-t; v=L[out]; ans.append(v if isinstance(v,list) else [v]); return t
     def theirs():
         d={}; exec(py,d); t=time.perf_counter(); v=d['live'](); t=time.perf_counter()-t; ans.append(list(v)); return t
     f=os.path.join(tempfile.gettempdir(),'af_beside'); open(f+'.c','w').write(('__declspec(dllexport) ' if os.name=='nt' else '')+c if 'static' not in c else c.replace('void live',('__declspec(dllexport) ' if os.name=='nt' else '')+'void live')); lib=f+str(time.time_ns())+EXT; build(f+'.c',lib,'-w'); D=C.CDLL(lib)
     def cc():
         o=(C.c_int*n)(); t=time.perf_counter(); D.live(o); t=time.perf_counter()-t; ans.append(list(o)); return t
-    r=[best(lambda:ours(False)),best(lambda:ours(True)),best(theirs),best(cc)]; assert all(x==ans[0] for x in ans),name; print(f'{name:42s}{r[0]:12.2f}{r[1]:10.2f}{r[2]:10.2f}{r[3]:9.2f}{r[1]/r[3]:11.1f}x')
+    r=[best(lambda:ours(0)),best(lambda:ours(1)),best(lambda:ours(2)),best(theirs),best(cc)]; assert all(x==ans[0] for x in ans),name; print(f'{name:42s}{r[0]:12.2f}{r[1]:10.2f}{r[2]:10.2f}{r[3]:10.2f}{r[4]:9.2f}{r[1]/r[4]:11.1f}x')
 import numpy as np
 for side in (512,4096):
     L=read(f'cell W[{side*side}]\ncell x[{side}] = 5\ncell y[{side}]\nto live:\n    flow y += W * x >> 8\nto learn:\n    grow W += y * x >> 8\n',trail=1024); reps=max(1,2**28//side**2//4)

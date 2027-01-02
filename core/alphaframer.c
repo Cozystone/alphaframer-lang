@@ -19,20 +19,20 @@ static u put(Shelf*s,u op,u k,u w,u a,u b,u c){ if(s->probe){ const Piece*q=&s->
     u h=mix(op,k,a,b,c),j=h&s->mask; for(;s->tab[j]!=NONE;j=(j+1)&s->mask){ Piece*q=&s->p[s->tab[j]]; if(q->op==op&&q->k==k&&q->a==a&&q->b==b&&q->c==c) return s->tab[j]; }
     u at=s->n; if(s->holes){ at=s->hole; while(s->p[at].op!=GONE) at++; s->hole=at+1; }
     if(at>=s->cap) return NONE; if(at<s->n){ s->holes--; } else s->n++;
-    Piece*q=&s->p[at]; q->op=(uint8_t)op; q->k=(uint8_t)k; q->w=(uint16_t)w; q->a=a; q->b=b; q->c=c; q->sum=h^w*0x9E3779B1u; s->tab[j]=at; return at; }
-int af_init(Shelf*s,Piece*p,u cap,u*t,u ts,u cells){ if(!ts||ts&(ts-1)||ts<=cap||!cells) return 0; s->p=p; s->n=0; s->cap=cap; s->tab=t; s->mask=ts-1; s->cells=cells; s->born=s->holes=s->hole=s->probe=s->shy=0; for(u j=0;j<ts;j++) t[j]=NONE; return 1; }
+    Piece*q=&s->p[at]; q->op=(uint8_t)op; q->k=(uint8_t)k; q->w=(uint16_t)w; q->a=a; q->b=b; q->c=c; q->sum=h^w*0x9E3779B1u; s->tab[j]=at; s->fresh++; return at; }
+int af_init(Shelf*s,Piece*p,u cap,u*t,u ts,u cells){ if(!ts||ts&(ts-1)||ts<=cap||!cells) return 0; s->p=p; s->n=0; s->cap=cap; s->tab=t; s->mask=ts-1; s->cells=cells; s->born=s->holes=s->hole=s->probe=s->shy=s->fresh=s->melts=0; for(u j=0;j<ts;j++) t[j]=NONE; return 1; }
 #define VMAX 250
 #define DMAX 1000
 u af_join(Shelf*s,int op,int k,u a,u b,u c){ const Piece*P=s->p; u w=1;
     switch(op){
     case NUM: return put(s,NUM,0,1,a,0,0);      case TICKS: return put(s,TICKS,0,1,0,0,0);
     case CELL: return a<s->cells?put(s,CELL,0,1,a,0,0):NONE;
-    case ARR: return c&&a<s->cells&&c<=s->cells-a?put(s,ARR,0,1,a,0,c):NONE;
+    case ARR: return c&&a<s->cells&&c<=s->cells-a&&(!b||(b>=c&&b<=s->cells-a-c))?put(s,ARR,0,1,a,b,c):NONE;      /* b: so many cells further on stands the finer half of each number, when GROW writes on it */
     case LOC: return a<256?put(s,LOC,0,1,a,0,0):NONE;
     case LARR: return c&&a<256&&c<=256-a?put(s,LARR,0,1,a,0,c):NONE;
     case AT: case LAT: { u lim=op==AT?s->cells:256; if(!value(s,b)||!c||a>=lim||c>lim-a) return NONE; w=P[b].w+1u; return w>VMAX?NONE:put(s,(u)op,0,w,a,b,c); }
     case REF: if(!value(s,a)||!value(s,b)||!c) return NONE; w=P[a].w+P[b].w+1u; return w>VMAX?NONE:put(s,REF,0,w,a,b,c);
-    case RREF: return k&1?(value(s,a)&&value(s,b)?put(s,RREF,1,1,a,b,1):NONE):value(s,a)&&c?put(s,RREF,0,1,a,0,c):NONE;      /* k 1: how long the row is stands in value b */
+    case RREF: return k&1?(value(s,a)&&value(s,b)?put(s,RREF,1,1,a,b,1):NONE):value(s,a)&&c&&(!b||b>=c)?put(s,RREF,0,1,a,b,c):NONE;      /* k 1: how long the row is stands in value b */
     case ADR: return place(s,a)?put(s,ADR,0,P[a].w+1u,a,0,0):NONE;
     case ARG: if(!value(s,a)||(b!=NONE&&!(b<s->n&&P[b].op==ARG))) return NONE; w=b==NONE?1:P[b].w+1u; return w>16?NONE:put(s,ARG,0,w,a,b,0);
     case BOUND: if(!value(s,a)||(b!=NONE&&!row(s,b))) return NONE; return k&1?(place(s,c)?put(s,BOUND,1,1,a,b,c):NONE):put(s,BOUND,0,1,a,b,0);      /* k 1: c is where an imagining leaves its answer */
@@ -51,7 +51,7 @@ u af_join(Shelf*s,int op,int k,u a,u b,u c){ const Piece*P=s->p; u w=1;
     case ASK: return (a==NONE||row(s,a))&&value(s,b)&&(c==NONE||row(s,c))&&(a!=NONE||c!=NONE)?put(s,ASK,0,1,a,b,c):NONE;      /* row a is put to door b, and the answer fills row c: first how many came, then they */
     case CALL: return value(s,a)&&(b==NONE||(b<s->n&&P[b].op==ARG))&&c<=256&&(b==NONE||P[b].w<=c)?put(s,CALL,0,1,a,b,c):NONE;      /* piece a with c cells of its own, the first of them what it is handed */
     case FLOW: case GROW: { if(!row(s,a)||!row(s,b)||!row(s,c)||k<0||P[a].k||P[b].k||P[c].k) return NONE; k&=63; const Piece*y=&P[a],*W=&P[b],*x=&P[c]; if(op==GROW){ y=&P[b]; W=&P[a]; }    /* GROW W += y * x */
-        if((U)y->c*x->c!=W->c) return NONE; int still=y->op==ARR&&W->op==ARR&&x->op==ARR; const Piece*t=&P[a]; if(still) for(int z=0;z<2;z++){ const Piece*o=&P[z?b:c]; if(over(t->a,t->c,o->a,o->c)) return NONE; }
+        if((U)y->c*x->c!=W->c) return NONE; int still=y->op==ARR&&W->op==ARR&&x->op==ARR; const Piece*t=&P[a]; if(still) for(int z=0;z<2;z++){ const Piece*o=&P[z?b:c]; if(over(t->a,t->c,o->a,o->c)||(op==GROW&&t->b&&over(t->a+t->b,t->c,o->a,o->c))) return NONE; } if(op==GROW&&W->b&&k&32) return NONE;
         return put(s,(u)op,(u)k|(still?0:64u),1,a,b,c); } }
     if(op>=ADD&&op<=NE){ if(!value(s,a)||!value(s,b)) return NONE; w=P[a].w+P[b].w+1u; return w>VMAX?NONE:put(s,(u)op,0,w,a,b,0); }
     return NONE; }
@@ -80,6 +80,8 @@ void af_flow(i*m,u y,u W,u x,u n,u c,u k,int neg){ i*Y=m+y; const i*w=m+W,*X=m+x
 void af_grow(i*m,u W,u e,u x,u n,u c,u k,int neg){ const i*E=m+e,*X=m+x; u g=k&31; U half=g?(U)1<<(g-1):0; for(u j=0;j<n;j++){ I v=E[j]; i*q=m+W+(U)j*c; for(u z=0;z<c;z++){ u d=rsh((U)(v*X[z])+half,g); q[z]=(i)(neg?(u)q[z]-d:(u)q[z]+d); } } }
 /* Rounded up or down by chance, in the right measure: however little is learnt at a time, in the long run it is all there.  The chance is noted, so it too can be taken back. */
 void af_grow_chance(i*m,u W,u e,u x,u n,u c,u k,int neg,u seed){ const i*E=m+e,*X=m+x; u g=k&31,low=g?(1u<<g)-1:0; for(u j=0;j<n;j++){ I v=E[j]; i*q=m+W+(U)j*c; u s0=seed+j*c; for(u z=0;z<c;z++){ u h=(s0+z)*0x9E3779B1u; h^=h>>15; h*=0x85EBCA77u; h^=h>>13; h*=0xC2B2AE3Du; h^=h>>16; u d=rsh((U)(v*X[z])+(h&low),g); q[z]=(i)(neg?(u)q[z]-d:(u)q[z]+d); } } }
+/* W and R together are one number of 64 bits each: nothing is rounded, so nothing is lost, and taking it back is exact. */
+void af_grow_fine(i*m,u W,u R,u e,u x,u n,u c,u k,int neg){ const i*E=m+e,*X=m+x; u g=32-(k&31); for(u j=0;j<n;j++){ I v=E[j]; i*q=m+W+(U)j*c,*t=m+R+(U)j*c; for(u z=0;z<c;z++){ U d=(U)(v*X[z])<<g; if(neg) d=0-d; u lo=(u)d,hi=(u)(d>>32),f=(u)t[z]+lo; t[z]=(i)f; q[z]=(i)((u)q[z]+hi+(f<lo)); } } }
 static u spot(const Run*r,const Shelf*s,const Piece*p){ if(p->op==ARR) return p->a; if(p->op==LARR) return p->a+p->c<=r->size?r->base+p->a:NONE; (void)s; u t=(u)af_value(r,s,p->a); return t<r->cells&&p->c<=r->cells-t?t:NONE; }
 static u span(const Run*r,const Shelf*s,const Piece*p,u*n){ if(!p->k){ u t=spot(r,s,p); *n=t==NONE?0:p->c; return t; } u t=(u)af_value(r,s,p->a); i l=af_value(r,s,p->b); *n=0; if(l<=0||t>=r->cells||(u)l>r->cells-t) return NONE; *n=(u)l; return t; }      /* a row whose length may stand in a cell */
 /* ---- running */
@@ -110,8 +112,8 @@ u af_melt(Run*r,Shelf*s){ u n=s->n,*on=s->tab,free=0; if(r->going==2) return 0; 
     U lo=r->tr; for(u j=0;j<r->top;j++){ const Frame*f=&r->st[j]; if(s->p[f->node].op==TRY&&!f->back&&(f->ph||f->run)&&f->mark-5<lo) lo=f->mark-5; }      /* the outermost trial that is not yet decided, or just being undone: from its beginning on, all may still be needed */
     if(lo>r->low) r->low=lo; for(U t=lo;t<r->tr;t++) REACH(r->trail[t&r->trmask]);
     for(int more=1;more;){ more=0; for(u j=n;j--;) if(on[j]==1){ on[j]=2; const Piece*p=&s->p[j]; u k[3]={p->a,p->b,p->c}; for(int z=0;z<3;z++) if(k[z]<n&&!on[k[z]]){ on[k[z]]=1; if(k[z]>j) more=1; } } }
-    for(u j=0;j<n;j++) if(!on[j]&&s->p[j].op!=GONE){ Piece z={GONE,0,0,0,0,0,mix(GONE,0,0,0,0)}; s->p[j]=z; free++; }
-    s->holes+=free; s->hole=s->born; for(u j=0;j<=s->mask;j++) s->tab[j]=NONE;
+    for(u j=0;j<n;j++) if(!on[j]&&s->p[j].op!=GONE){ Piece z={GONE,0,0,0,0,0,mix(GONE,0,0,0,0)}; s->p[j]=z; if(r->hard) r->hard[j]=0; free++; }
+    s->holes+=free; s->melts++; s->hole=s->born; for(u j=0;j<=s->mask;j++) s->tab[j]=NONE;
     for(u j=0;j<n;j++){ const Piece*p=&s->p[j]; if(p->op==GONE) continue; u h=mix(p->op,p->k,p->a,p->b,p->c)&s->mask; while(s->tab[h]!=NONE) h=(h+1)&s->mask; s->tab[h]=j; } return free; }
 #define KID(n,b) do{ f->run=1; push(r,(n),(b)); }while(0)
 #define POP r->top--
@@ -121,7 +123,7 @@ int af_go(Run*r,Shelf*s,I left){ i*m=r->m; for(;;){ next:
         if(!r->top){ if(r->going==2){ r->begun=back2(r); r->last=back(r); r->base=s->cells; r->size=0; } r->going=0; return 0; }
         if(left<=0) return 1; Frame*f=&r->st[r->top-1]; const Piece*p=&s->p[f->node]; int b=f->back;
         if(r->trial&&!b&&(r->ticks>=r->dead||r->tr+AF_MARGIN-r->floor>(U)r->trmask+1)) GIVEUP;
-        if(r->hard&&!b&&!f->ph&&!f->run&&!f->mark&&r->hard[f->node]&&r->wlen==NONE){ U t0=r->ticks; u nd=f->node,tp=r->top; I can=left,lim=can; if(r->trial&&r->dead-r->ticks<(U)lim) lim=(I)(r->dead-r->ticks); can=lim; POP; r->hard[nd](r,&can,r->trial?r->floor+r->trmask+1-AF_MARGIN:~(U)0); left-=lim-can; r->ticks+=(U)(lim-can); if(r->ticks!=t0||r->top<tp) goto next; f=&r->st[r->top-1]; p=&s->p[f->node]; }
+        if(r->hard&&!b&&!f->ph&&r->hard[f->node]&&r->wlen==NONE&&(p->op==AGAIN||(!f->run&&!f->mark))){ if(f->run){ f->run=0; f->mark++; } r->from=f->mark; U t0=r->ticks; u nd=f->node,tp=r->top; I can=left,lim=can; if(r->trial&&r->dead-r->ticks<(U)lim) lim=(I)(r->dead-r->ticks); can=lim; POP; r->hard[nd](r,&can,r->trial?r->floor+r->trmask+1-AF_MARGIN:~(U)0); left-=lim-can; r->ticks+=(U)(lim-can); if(r->ticks!=t0||r->top<tp) goto next; f=&r->st[r->top-1]; p=&s->p[f->node]; }
         left--; r->ticks++; if(f->run){ f->run=0; if(p->op==AGAIN) f->mark+=(U)!b; else f->ph++; }
         switch(p->op){
         case INC: case DEC: case MIX: case SET: { int l=p->k&1; if(b&&l){ unwrite(r); POP; break; } u t=where(r,s,p->a); if(t!=NONE&&!b&&!mine(r,s,t,1)) GIVEUP; i v=af_value(r,s,p->b); if(l){ note(r,t); note(r,t==NONE?0:(u)m[t]); }
@@ -148,6 +150,6 @@ int af_go(Run*r,Shelf*s,I left){ i*m=r->m; for(;;){ next:
                 i got=r->ask?r->ask(r->who,door,nq?m+q:0,nq,na>1?m+a+1:0,na>1?na-1:0):-1; if(got>=(i)na) got=(i)na-1; if(na) m[a]=got; r->owe=(nq+na+15)/16; r->ticks+=r->owe; } POP; break;
         case LOOK: case MAKE: if(b) unwrite(r); else { u t=where(r,s,p->a); if(t!=NONE&&!mine(r,s,t,1)) GIVEUP; i v=-1; if(p->op==LOOK){ u n=(u)af_value(r,s,p->b); i c=af_value(r,s,p->c); const Piece*q=n<s->n&&s->p[n].op!=GONE?&s->p[n]:0; v=c==6?(i)s->n:!q?-1:c==0?q->op:c==1?q->k:c==2?q->w:c==3?(i)q->a:c==4?(i)q->b:c==5?(i)q->c:-1; }
                 else { u o=spot(r,s,&s->p[p->b]); if(o!=NONE){ const i*z=m+o; v=(i)af_join(s,z[0],z[1]&255,(u)z[2],(u)z[3],(u)z[4]); if(v==-1&&s->n>=s->cap){ r->owe=s->n/16+1; r->ticks+=r->owe; if(af_melt(r,s)) v=(i)af_join(s,z[0],z[1]&255,(u)z[2],(u)z[3],(u)z[4]); } } } note(r,t); note(r,t==NONE?0:(u)m[t]); if(t!=NONE) m[t]=v; } POP; break;
-        case FLOW: case GROW: { const Piece*A=&s->p[p->a],*B=&s->p[p->b],*X=&s->p[p->c]; u a,w,x,seed=0; if(b&&p->op==GROW&&p->k&32) seed=back(r); if(b&&p->k&64){ x=back(r); w=back(r); a=back(r); } else { a=spot(r,s,A); w=spot(r,s,B); x=spot(r,s,X); if(a!=NONE&&w!=NONE&&x!=NONE&&p->k&64&&(over(a,A->c,w,B->c)||over(a,A->c,x,X->c))) a=NONE; if(a==NONE||w==NONE||x==NONE){ a=w=x=NONE; r->slips+=(u)!b; } else if(!b&&!mine(r,s,a,A->c)) GIVEUP; else if(!b&&r->wlen!=NONE&&a-r->wlo<r->wlen&&A->c>r->wlen-(a-r->wlo)) GIVEUP; if(!b&&p->k&64){ note(r,a); note(r,w); note(r,x); } if(!b&&p->op==GROW&&p->k&32) note(r,seed=(u)r->ticks*0x2545F491u); }
-            if(a<r->cells&&w<r->cells&&x<r->cells){ if(p->op==FLOW) af_flow(m,a,w,x,A->c,X->c,p->k&63,b); else if(p->k&32) af_grow_chance(m,a,w,x,B->c,X->c,p->k&31,b,seed); else af_grow(m,a,w,x,B->c,X->c,p->k&31,b); } U cost=((p->op==FLOW?B->c:A->c)+15)/16; r->owe=cost; r->ticks+=cost; POP; } break;
+        case FLOW: case GROW: { const Piece*A=&s->p[p->a],*B=&s->p[p->b],*X=&s->p[p->c]; u a,w,x,seed=0,fine=p->op==GROW&&!A->k?A->b:0; if(b&&p->op==GROW&&p->k&32) seed=back(r); if(b&&p->k&64){ x=back(r); w=back(r); a=back(r); } else { a=spot(r,s,A); w=spot(r,s,B); x=spot(r,s,X); if(a!=NONE&&w!=NONE&&x!=NONE&&p->k&64&&(over(a,A->c,w,B->c)||over(a,A->c,x,X->c)||(fine&&(fine>r->cells-a||A->c>r->cells-a-fine||over(a+fine,A->c,w,B->c)||over(a+fine,A->c,x,X->c))))) a=NONE; if(a==NONE||w==NONE||x==NONE){ a=w=x=NONE; r->slips+=(u)!b; } else if(!b&&!mine(r,s,a,A->c)) GIVEUP; else if(!b&&r->wlen!=NONE&&a-r->wlo<r->wlen&&A->c>r->wlen-(a-r->wlo)) GIVEUP; else if(!b&&fine&&(!mine(r,s,a+fine,A->c)||(r->wlen!=NONE&&a+fine-r->wlo<r->wlen&&A->c>r->wlen-(a+fine-r->wlo)))) GIVEUP; if(!b&&p->k&64){ note(r,a); note(r,w); note(r,x); } if(!b&&p->op==GROW&&p->k&32) note(r,seed=(u)r->ticks*0x2545F491u); }
+            if(a<r->cells&&w<r->cells&&x<r->cells){ if(p->op==FLOW) af_flow(m,a,w,x,A->c,X->c,p->k&63,b); else if(fine) af_grow_fine(m,a,a+fine,w,x,B->c,X->c,p->k&31,b); else if(p->k&32) af_grow_chance(m,a,w,x,B->c,X->c,p->k&31,b,seed); else af_grow(m,a,w,x,B->c,X->c,p->k&31,b); } U cost=((p->op==FLOW?B->c:A->c)+15)/16; r->owe=cost; r->ticks+=cost; POP; } break;
         default: POP; } } }

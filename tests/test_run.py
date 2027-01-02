@@ -3,7 +3,7 @@ import os,sys,subprocess,tempfile,shutil,random,struct,zlib,time,urllib.request,
 here=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.dirname(here); sys.path.insert(0,ROOT); from af import *
 D=tempfile.mkdtemp(); os.makedirs(D+'/in/sub'); bad=0; X='.exe' if os.name=='nt' else ''; R=D+'/afrun'+X
 def check(n,ok,more=''): global bad; bad+=not ok; print('ok  ' if ok else 'FAIL',n,more)
-r=subprocess.run(CC+['-O2','-w',ROOT+'/core/alphaframer.c',ROOT+'/core/run.c','-o',R]+(['-lws2_32'] if os.name=='nt' else []),capture_output=True,text=True); check('it builds',not r.returncode,r.stderr[:300])
+r=subprocess.run(CC+['-O2','-w',ROOT+'/core/alphaframer.c',ROOT+'/core/native.c',ROOT+'/core/run.c','-o',R]+(WINLIBS if os.name=='nt' else ['-ldl']),capture_output=True,text=True); check('it builds',not r.returncode,r.stderr[:300])
 open(D+'/in/a.txt','w',encoding='utf8',newline='').write('가나 é🍎\nb\r\nend'); shutil.copy(ROOT+'/bench/short/mazes.txt',D+'/in'); open(D+'/secret','w').write('s'); open(D+'/in/bad.txt','wb').write(b'a\xff\xc3(\xed\xa0\x80\xf0\x9fz')
 def both(name,text,put='',args=(),cells=True):
     f=f'{D}/{name}.af'; open(f,'w',encoding='utf8').write(text); L=read(text); L.save(f'{D}/{name}.c.life'); e=dict(os.environ,PYTHONUTF8='1')

@@ -1,0 +1,37 @@
+# Something known by a text.  The names stand in one long row, `wide` cells each, so there is place for len(names) // wide of them:
+#   cell names[100 * 24]
+#   cell count[100]
+#   k = name_spot(names, 24, word)     # its place, the same every time; a new one is written down; -1 if there is no more room or the name is too long
+#   count[k] += 1
+#   names[k * 24:24]                    # the name itself, a text; names[k * 24] is 0 where there is none
+use "text"
+
+to name_find(&names[], wide, &key[], &spot):   # its place, or -1 if it is not known
+    let many = len(names) // wide
+    let tried
+    let k = name_hash(key, many)
+    spot = -1
+    while spot < 0 and tried < many and names[k * wide] > 0:
+        if text_same(names[k * wide:wide], key):
+            spot = k
+        k = (k + 1) % many
+        tried += 1
+
+to name_spot(&names[], wide, &key[], &spot):
+    let many = len(names) // wide
+    let tried
+    let k = name_hash(key, many)
+    spot = name_find(names, wide, key)
+    if spot < 0 and 0 < key[0] < wide:
+        while tried < many and names[k * wide] > 0:
+            k = (k + 1) % many
+            tried += 1
+        if tried < many:
+            text_copy(names[k * wide:wide], key)
+            spot = k
+
+to name_hash(&key[], many, &h):
+    h = 0
+    each i below key[0]:
+        h = (h ^ key[1 + i]) * 16777619
+    h = ((h ^ (h >> 15)) & 2147483647) % max(many, 1)

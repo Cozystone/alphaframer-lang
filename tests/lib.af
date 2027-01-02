@@ -1,3 +1,4 @@
+use "names"
 use "text"
 use "num"
 use "draw"
@@ -116,3 +117,39 @@ to test_web:
     expect not n
     text_field("a,,c", 2, ',', t)
     expect t[0] == 1 and t[1] == 'c'
+
+to test_words:
+    let t[30]
+    let n
+    n = text_is_number("2147483648")
+    expect n == 0
+    n = text_is_number("-2147483648")
+    expect n == 1
+    n = text_is_number("99999999999")
+    expect n == 0
+    n = text_word("  ab  cd ", 1, t)
+    expect n == 2
+    n = text_same(t, "cd")
+    expect n
+    n = text_word("  ab  cd ", 2, t)
+    expect n == -1
+    n = text_word("", 0, t)
+    expect n == -1
+
+to test_names:
+    let names[4 * 6]
+    let a, b
+    let w[8]
+    each i below 4:
+        w = "k", i
+        a = name_spot(names, 6, w)
+        expect a >= 0
+    each i below 4:
+        w = "k", i
+        a = name_spot(names, 6, w)
+        b = name_find(names, 6, w)
+        expect a == b and a >= 0
+    a = name_spot(names, 6, "more")
+    expect a == -1
+    a = name_find(names, 6, "k9")
+    expect a == -1

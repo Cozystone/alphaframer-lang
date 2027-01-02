@@ -95,12 +95,32 @@ to text_begins(&t[], &what[], &yes):
     each i below what[0]:
         yes = yes and t[1 + i] == what[1 + i]
 
-to text_is_number(&t[], &yes):              # digits and nothing else, or a - before them
-    let i = 1 + (t[1] == '-' and t[0] > 1)
+to text_is_number(&t[], &yes):              # digits and nothing else, or a - before them; and no more than a cell can hold
+    let minus = t[1] == '-' and t[0] > 1
+    let i = 1 + minus
+    let n, d
     yes = t[0] > 0
     while i <= t[0]:
-        yes = yes and '0' <= t[i] <= '9'
+        d = t[i] - '0'
+        yes = yes and 0 <= d <= 9 and (n < 214748364 or (n == 214748364 and d <= 7 + minus))
+        n = n * 10 + d
         i += 1
+
+to text_word(&t[], which, &out[]):          # the word 0, 1, 2 ... between blanks, however many; out[0] is -1 if there is no such word
+    let i = 1
+    let k = -1
+    let c
+    out[0] = 0
+    while i <= t[0] and k <= which:
+        c = t[i] != ' ' and t[i] != 9 and t[i] != 10 and t[i] != 13
+        if c and (i == 1 or t[i - 1] == ' ' or t[i - 1] == 9 or t[i - 1] == 10 or t[i - 1] == 13):
+            k += 1
+        if c and k == which:
+            text_letter(out, t[i])
+        i += 1
+    if k < which:
+        out[0] = -1
+    give out[0]
 
 to text_add_safe(&t[], &more[]):            # into a web page: nothing in it can act as markup
     each i below more[0]:
